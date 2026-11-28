@@ -83,7 +83,7 @@ modules:
   - name: pymol-open-source
     buildsystem: simple
     build-commands:
-      - CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True .
+      - CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True --config-settings vmd-plugins=False .
       - install -Dm755 pymol-flatpak-launcher /app/bin/pymol
       - install -Dm644 io.github.antux912012.PyMOLOpenSource.desktop /app/share/applications/io.github.antux912012.PyMOLOpenSource.desktop
       - install -Dm644 io.github.antux912012.PyMOLOpenSource.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLOpenSource.metainfo.xml
