@@ -17,6 +17,13 @@ flatpak install --user ./io.github.antux912012.PyMOLOpenSource.flatpak
 flatpak run io.github.antux912012.PyMOLOpenSource
 ```
 
+### Local Reproducible Podman Build
+To build the Flatpak locally using the shared `localhost/debian-multi-builder:trixie` Podman image:
+
+```bash
+./flatpak/build-podman.sh
+```
+
 ---
 
 ## Architecture & Automated Upstream Sync
