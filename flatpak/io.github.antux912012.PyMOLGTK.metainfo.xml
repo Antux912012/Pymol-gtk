@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.antux912012.PyMOLGTK</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-PyMOL-Open-Source AND BSD-3-Clause</project_license>
+  <name>PyMOL-GTK</name>
+  <summary>Community GTK4/Libadwaita port of Open-Source PyMOL</summary>
+  <description>
+    <p>
+      PyMOL-GTK is a native GNU/Linux GTK4 and Libadwaita molecular visualization workbench built on Open-Source PyMOL, with zero Qt or KDE dependencies.
+    </p>
+    <p>
+      It pairs an offscreen EGL OpenGL Compatibility Profile viewport with a modern Libadwaita interface (Adw.HeaderBar, collapsible utility drawers, Render &amp; Ray Studio popover, native XDG Portal file dialogs, and a collapsible PyMOL&gt; command drawer) while preserving PyMOL's full OpenGL Internal GUI.
+    </p>
+    <p>
+      Trademark &amp; Non-Affiliation Notice: This is an independent, unofficial community GTK4/Libadwaita port based on the Open-Source PyMOL source code. It is not affiliated with, endorsed by, or supported by Schrodinger, LLC, and is distinct from Schrodinger's official Incentive PyMOL products. PyMOL is a trademark of Schrodinger, LLC.
+    </p>
+  </description>
+  <categories>
+    <category>Science</category>
+    <category>Chemistry</category>
+    <category>Biology</category>
+    <category>Education</category>
+  </categories>
+  <launchable type="desktop-id">io.github.antux912012.PyMOLGTK.desktop</launchable>
+  <url type="homepage">https://github.com/Antux912012/Pymol-gtk</url>
+  <url type="bugtracker">https://github.com/Antux912012/Pymol-gtk/issues</url>
+  <url type="vcs-browser">https://github.com/Antux912012/Pymol-gtk</url>
+  <provides>
+    <binary>pymol-gtk</binary>
+  </provides>
+  <developer id="io.github.antux912012">
+    <name>Antux912012 (Community Maintainer)</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="3.1.0-gtk4" date="2026-11-28" type="stable">
+      <description>
+        <p>Initial GTK4/Libadwaita Flatpak release on org.gnome.Platform//50 with zero Qt/KDE dependencies, offscreen EGL OpenGL Compatibility bridge, and HIG-compliant Adw.ApplicationWindow shell.</p>
+      </description>
+    </release>
+  </releases>
+</component>

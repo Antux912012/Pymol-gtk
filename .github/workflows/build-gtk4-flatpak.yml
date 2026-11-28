@@ -1,0 +1,76 @@
+name: Build GTK4 Flatpak & Release
+
+on:
+  push:
+    branches:
+      - gtk4
+  schedule:
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+
+      - name: Checkout gtk4 branch
+        uses: actions/checkout@v4
+        with:
+          ref: gtk4
+
+      - name: Install flatpak, flatpak-builder, xvfb, and GNOME 50 SDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder xvfb xauth elfutils
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system -y --noninteractive flathub org.gnome.Platform//50 org.gnome.Sdk//50
+
+      - name: Cache flatpak-builder ccache and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            .flatpak-builder/ccache
+            .flatpak-builder/downloads
+          key: pymol-gtk-gnome50-${{ hashFiles('flatpak/io.github.antux912012.PyMOLGTK.yml') }}
+          restore-keys: |
+            pymol-gtk-gnome50-
+
+      - name: Build GTK4 Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: io.github.antux912012.PyMOLGTK.flatpak
+          manifest-path: flatpak/io.github.antux912012.PyMOLGTK.yml
+          cache-key: pymol-gtk-gnome50-${{ hashFiles('flatpak/io.github.antux912012.PyMOLGTK.yml') }}
+          upload-artifact: false
+
+      - name: Smoke test PyMOL-GTK inside Flatpak sandbox
+        run: |
+          flatpak install --user --reinstall -y ./repo io.github.antux912012.PyMOLGTK
+          xvfb-run -a flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLGTK -c "import sys; sys.path.insert(0, '/app/lib/python3.13/site-packages'); from pymol._gtk_gl import EGLCompatContext; c=EGLCompatContext(); c.resize(160,120); c.make_current(); assert len(c.read_rgba_bytes())==160*120*4; print('Flatpak EGLCompatContext OK')"
+          sha256sum io.github.antux912012.PyMOLGTK.flatpak > SHA256SUMS.txt
+
+      - name: Publish GTK4 Flatpak Nightly Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gtk4-nightly
+          name: "PyMOL-GTK (GTK4/Libadwaita Flatpak) — Nightly"
+          prerelease: true
+          body: |
+            Automated GTK4/Libadwaita community Flatpak build of Open-Source PyMOL (`org.gnome.Platform//50`, zero Qt/KDE).
+
+            > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
+          files: |
+            io.github.antux912012.PyMOLGTK.flatpak
+            SHA256SUMS.txt
