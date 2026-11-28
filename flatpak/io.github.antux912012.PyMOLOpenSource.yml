@@ -51,15 +51,17 @@ modules:
         url: https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
         sha256: 0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406
 
-  - name: msgpack-c
+  - name: msgpack-cxx
     buildsystem: cmake-ninja
     config-opts:
+      - -DMSGPACK_CXX17=ON
+      - -DMSGPACK_USE_BOOST=OFF
       - -DMSGPACK_BUILD_TESTS=OFF
       - -DMSGPACK_BUILD_EXAMPLES=OFF
     sources:
       - type: archive
-        url: https://github.com/msgpack/msgpack-c/releases/download/c-6.1.0/msgpack-c-6.1.0.tar.gz
-        sha256: 674119f1a85b5f2ecc4c7d5c2859edf50c0b05e0c10aa0df85eefa2c8c14b796
+        url: https://github.com/msgpack/msgpack-c/releases/download/cpp-6.1.1/msgpack-cxx-6.1.1.tar.gz
+        sha256: 5fd555742e37bbd58d166199e669f01f743c7b3c6177191dd7b31fb0c37fa191
 
   - name: mmtf-cpp
     buildsystem: cmake-ninja
@@ -81,7 +83,7 @@ modules:
   - name: pymol-open-source
     buildsystem: simple
     build-commands:
-      - PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True .
+      - CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True .
       - install -Dm755 pymol-flatpak-launcher /app/bin/pymol
       - install -Dm644 io.github.antux912012.PyMOLOpenSource.desktop /app/share/applications/io.github.antux912012.PyMOLOpenSource.desktop
       - install -Dm644 io.github.antux912012.PyMOLOpenSource.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLOpenSource.metainfo.xml
