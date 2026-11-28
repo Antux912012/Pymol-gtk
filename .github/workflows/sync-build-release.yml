@@ -123,12 +123,18 @@ jobs:
           restore-keys: |
             flatpak-
 
+      - name: Install flatpak, flatpak-builder, and xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder xvfb elfutils
+
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: io.github.antux912012.PyMOLOpenSource.flatpak
           manifest-path: flatpak/io.github.antux912012.PyMOLOpenSource.yml
           cache-key: pymol-kde68-${{ hashFiles('flatpak/io.github.antux912012.PyMOLOpenSource.yml') }}
+          upload-artifact: false
 
       - name: Smoke test Python 3.12 and PyMOL inside Flatpak
         run: |
