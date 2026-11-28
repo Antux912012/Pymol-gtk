@@ -123,12 +123,13 @@ jobs:
           restore-keys: |
             flatpak-
 
-      - name: Install flatpak, flatpak-builder, and xvfb
+      - name: Install flatpak, flatpak-builder, xvfb, and KDE 6.8 + PySide BaseApp
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends flatpak flatpak-builder xvfb elfutils
           sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install --system -y --noninteractive flathub org.kde.Platform//6.8 org.kde.Sdk//6.8 io.qt.PySide.BaseApp//6.8
 
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
