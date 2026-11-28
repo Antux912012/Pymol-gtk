@@ -76,16 +76,16 @@ jobs:
               python3 - "${NEW_SHA}" "${VER_NUM}" "${TODAY}" <<'PYEOF'
           import re, sys
           sha, ver, today = sys.argv[1], sys.argv[2], sys.argv[3]
-          with open("flatpak/io.github.antux912012.PyMOLOpenSource.yml", "r", encoding="utf-8") as f:
+          with open("flatpak/io.github.antux912012.PyMOLGTK.yml", "r", encoding="utf-8") as f:
               yml = f.read()
           yml = re.sub(r"(commit:\s*)[0-9a-fA-F]+", rf"\g<1>{sha}", yml, count=1)
-          with open("flatpak/io.github.antux912012.PyMOLOpenSource.yml", "w", encoding="utf-8") as f:
+          with open("flatpak/io.github.antux912012.PyMOLGTK.yml", "w", encoding="utf-8") as f:
               f.write(yml)
           PYEOF
 
               git config user.name "github-actions[bot]"
               git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-              git add upstream.env flatpak/io.github.antux912012.PyMOLOpenSource.yml
+              git add upstream.env flatpak/io.github.antux912012.PyMOLGTK.yml
               git commit -m "chore(sync): update pinned upstream PyMOL to ${NEW_TAG} (${NEW_SHA:0:8})"
               git push origin flatpak
             fi
@@ -119,7 +119,7 @@ jobs:
           path: |
             .flatpak-builder/ccache
             .flatpak-builder/downloads
-          key: flatpak-${{ hashFiles('flatpak/io.github.antux912012.PyMOLOpenSource.yml') }}
+          key: flatpak-${{ hashFiles('flatpak/io.github.antux912012.PyMOLGTK.yml') }}
           restore-keys: |
             flatpak-
 
@@ -134,25 +134,25 @@ jobs:
       - name: Build Flatpak bundle
         uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          bundle: io.github.antux912012.PyMOLOpenSource.flatpak
-          manifest-path: flatpak/io.github.antux912012.PyMOLOpenSource.yml
-          cache-key: pymol-kde68-${{ hashFiles('flatpak/io.github.antux912012.PyMOLOpenSource.yml') }}
+          bundle: io.github.antux912012.PyMOLGTK.flatpak
+          manifest-path: flatpak/io.github.antux912012.PyMOLGTK.yml
+          cache-key: pymol-kde68-${{ hashFiles('flatpak/io.github.antux912012.PyMOLGTK.yml') }}
           upload-artifact: false
 
       - name: Smoke test Python 3.12 and PyMOL inside Flatpak
         run: |
-          flatpak install --user --reinstall -y ./repo io.github.antux912012.PyMOLOpenSource
-          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLOpenSource --version
-          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLOpenSource -c "import pymol; print('PyMOL imported successfully')"
-          flatpak run io.github.antux912012.PyMOLOpenSource -cq -d "fab ACDEFGH, test; save /tmp/smoke.pdb; quit"
-          sha256sum io.github.antux912012.PyMOLOpenSource.flatpak > SHA256SUMS.txt
+          flatpak install --user --reinstall -y ./repo io.github.antux912012.PyMOLGTK
+          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLGTK --version
+          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLGTK -c "import pymol; print('PyMOL imported successfully')"
+          flatpak run io.github.antux912012.PyMOLGTK -cq -d "fab ACDEFGH, test; save /tmp/smoke.pdb; quit"
+          sha256sum io.github.antux912012.PyMOLGTK.flatpak > SHA256SUMS.txt
 
       - name: Upload Flatpak bundle artifact
         uses: actions/upload-artifact@v4
         with:
           name: pymol-flatpak-bundle
           path: |
-            io.github.antux912012.PyMOLOpenSource.flatpak
+            io.github.antux912012.PyMOLGTK.flatpak
             SHA256SUMS.txt
 
   release:
@@ -169,14 +169,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.sync.outputs.upstream_tag }}-flatpak
-          name: "PyMOL Open-Source (Community Flatpak) ${{ needs.sync.outputs.upstream_tag }}"
+          name: "PyMOL-GTK (Community GTK4 Port & Flatpak) ${{ needs.sync.outputs.upstream_tag }}"
           prerelease: false
           body: |
             Unofficial community Flatpak build of Open-Source PyMOL (`${{ needs.sync.outputs.upstream_tag }}`, commit `${{ needs.sync.outputs.upstream_sha }}`) with Python 3.12 and PySide6.
 
             > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
           files: |
-            io.github.antux912012.PyMOLOpenSource.flatpak
+            io.github.antux912012.PyMOLGTK.flatpak
             SHA256SUMS.txt
 
       - name: Publish Rolling Nightly Release
@@ -184,12 +184,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
-          name: "PyMOL Open-Source (Community Flatpak) — Nightly (${{ needs.sync.outputs.upstream_tag }})"
+          name: "PyMOL-GTK (Community GTK4 Port & Flatpak) — Nightly (${{ needs.sync.outputs.upstream_tag }})"
           prerelease: true
           body: |
             Automated community Flatpak snapshot built from upstream `master` (`${{ needs.sync.outputs.upstream_sha }}`) with Python 3.12 and PySide6.
 
             > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
           files: |
-            io.github.antux912012.PyMOLOpenSource.flatpak
+            io.github.antux912012.PyMOLGTK.flatpak
             SHA256SUMS.txt

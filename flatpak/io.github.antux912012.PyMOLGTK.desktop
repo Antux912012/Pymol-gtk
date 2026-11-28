@@ -1,9 +1,9 @@
 [Desktop Entry]
-Name=PyMOL Open-Source (Community Flatpak)
+Name=PyMOL-GTK (Community GTK4 Port & Flatpak)
 GenericName=Molecular Visualization System
 Comment=Unofficial community Flatpak of Open-Source PyMOL for 3D molecular visualization
 Exec=pymol %F
-Icon=io.github.antux912012.PyMOLOpenSource
+Icon=io.github.antux912012.PyMOLGTK
 Terminal=false
 Type=Application
 Categories=Science;Chemistry;Biology;Education;

@@ -1,4 +1,4 @@
-id: io.github.antux912012.PyMOLOpenSource
+id: io.github.antux912012.PyMOLGTK
 runtime: org.kde.Platform
 runtime-version: "6.8"
 sdk: org.kde.Sdk
@@ -85,25 +85,25 @@ modules:
     build-commands:
       - CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True --config-settings vmd-plugins=False .
       - install -Dm755 pymol-flatpak-launcher /app/bin/pymol
-      - install -Dm644 io.github.antux912012.PyMOLOpenSource.desktop /app/share/applications/io.github.antux912012.PyMOLOpenSource.desktop
-      - install -Dm644 io.github.antux912012.PyMOLOpenSource.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLOpenSource.metainfo.xml
-      - install -Dm644 io.github.antux912012.PyMOLOpenSource.svg /app/share/icons/hicolor/scalable/apps/io.github.antux912012.PyMOLOpenSource.svg
-      - install -Dm644 LICENSE /app/share/licenses/io.github.antux912012.PyMOLOpenSource/LICENSE
-      - install -Dm644 LICENSE.packaging /app/share/licenses/io.github.antux912012.PyMOLOpenSource/LICENSE.packaging
-      - install -Dm644 NOTICE /app/share/licenses/io.github.antux912012.PyMOLOpenSource/NOTICE
+      - install -Dm644 io.github.antux912012.PyMOLGTK.desktop /app/share/applications/io.github.antux912012.PyMOLGTK.desktop
+      - install -Dm644 io.github.antux912012.PyMOLGTK.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml
+      - install -Dm644 io.github.antux912012.PyMOLGTK.svg /app/share/icons/hicolor/scalable/apps/io.github.antux912012.PyMOLGTK.svg
+      - install -Dm644 LICENSE /app/share/licenses/io.github.antux912012.PyMOLGTK/LICENSE
+      - install -Dm644 LICENSE.packaging /app/share/licenses/io.github.antux912012.PyMOLGTK/LICENSE.packaging
+      - install -Dm644 NOTICE /app/share/licenses/io.github.antux912012.PyMOLGTK/NOTICE
     sources:
       - type: git
-        url: https://github.com/Antux912012/pymol-open-source.git
+        url: https://github.com/Antux912012/Pymol-gtk.git
         branch: master
         commit: f00de94ffb3862ae3e041f8b8a3123a68723417d
       - type: file
         path: pymol-flatpak-launcher
       - type: file
-        path: io.github.antux912012.PyMOLOpenSource.desktop
+        path: io.github.antux912012.PyMOLGTK.desktop
       - type: file
-        path: io.github.antux912012.PyMOLOpenSource.metainfo.xml
+        path: io.github.antux912012.PyMOLGTK.metainfo.xml
       - type: file
-        path: io.github.antux912012.PyMOLOpenSource.svg
+        path: io.github.antux912012.PyMOLGTK.svg
       - type: file
         path: ../LICENSE
       - type: file

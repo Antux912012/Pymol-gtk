@@ -5,7 +5,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${PYMOL_PODMAN_IMAGE:-localhost/debian-multi-builder:trixie}"
-APP_ID="io.github.antux912012.PyMOLOpenSource"
+APP_ID="io.github.antux912012.PyMOLGTK"
 
 echo "=== Building ${APP_ID} in Podman (${IMAGE}) ==="
 

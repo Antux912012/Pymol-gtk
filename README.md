@@ -1,4 +1,4 @@
-# PyMOL Open-Source (Community Flatpak)
+# PyMOL-GTK (Community GTK4 Port & Flatpak)
 
 Unofficial community Flatpak distribution of **[Open-Source PyMOL](https://github.com/schrodinger/pymol-open-source)** with a bundled **Python 3.12**, **PySide6 (Qt6)**, **NumPy**, **GLEW**, **GLM**, **msgpack-c**, **mmtf-cpp**, and **nlohmann-json** environment.
 
@@ -8,13 +8,13 @@ Unofficial community Flatpak distribution of **[Open-Source PyMOL](https://githu
 
 ## Installation
 
-Download `io.github.antux912012.PyMOLOpenSource.flatpak` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Antux912012/pymol-open-source/releases), verify the checksum, and install:
+Download `io.github.antux912012.PyMOLGTK.flatpak` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Antux912012/Pymol-gtk/releases), verify the checksum, and install:
 
 ```bash
 sha256sum -c SHA256SUMS.txt
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --user ./io.github.antux912012.PyMOLOpenSource.flatpak
-flatpak run io.github.antux912012.PyMOLOpenSource
+flatpak install --user ./io.github.antux912012.PyMOLGTK.flatpak
+flatpak run io.github.antux912012.PyMOLGTK
 ```
 
 ### Local Reproducible Podman Build
@@ -29,7 +29,7 @@ To build the Flatpak locally using the shared `localhost/debian-multi-builder:tr
 ## Architecture & Automated Upstream Sync
 
 * **`master` branch:** Clean fast-forward mirror of `schrodinger/pymol-open-source:master` and upstream tags (zero merge conflicts).
-* **`flatpak` branch (Default):** Contains the Flatpak manifest ([`flatpak/io.github.antux912012.PyMOLOpenSource.yml`](flatpak/io.github.antux912012.PyMOLOpenSource.yml)), AppStream metadata, launcher, and automated GitHub Actions pipeline ([`.github/workflows/sync-build-release.yml`](.github/workflows/sync-build-release.yml)).
+* **`flatpak` branch (Default):** Contains the Flatpak manifest ([`flatpak/io.github.antux912012.PyMOLGTK.yml`](flatpak/io.github.antux912012.PyMOLGTK.yml)), AppStream metadata, launcher, and automated GitHub Actions pipeline ([`.github/workflows/sync-build-release.yml`](.github/workflows/sync-build-release.yml)).
 * **24/48h Release Automation:** Every 12 hours, GitHub Actions fetches upstream `master` and tags, fast-forwards the mirror, updates the pinned commit SHA, builds & smoke-tests the Flatpak (`python3 -c "import pymol"` and headless `pymol -cq`), and publishes a new `.flatpak` release.
 
 ---
