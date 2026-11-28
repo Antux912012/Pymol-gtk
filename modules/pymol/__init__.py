@@ -412,6 +412,19 @@ def launch(args=None, block_input_hook=0):
         args = sys.argv
     invocation.parse_args(args)
 
+    if invocation.options.gui == 'pmg_gtk':
+        if invocation.options.no_gui:
+            return _launch_no_gui()
+        elif invocation.options.testing:
+            return pymol._cmd.test2()
+
+        try:
+            from pmg_gtk import pymol_gtk_gui
+            return pymol_gtk_gui.execapp()
+        except ImportError as ex:
+            print(f'GTK4 not available ({ex}), falling back to pmg_qt')
+            invocation.options.gui = 'pmg_qt'
+
     if invocation.options.gui == 'pmg_qt':
         if invocation.options.no_gui:
             return _launch_no_gui()

@@ -2275,6 +2275,22 @@ void PyMOL_DrawWithoutLock(CPyMOL * I)
 #endif
     }
   }
+#ifndef PURE_OPENGL_ES_2
+  else if (I->G->HaveGUI) {
+    // Refresh bound non-zero FBO dynamically (e.g. offscreen EGL / GLArea resize)
+    GLint curFbo = 0;
+    GLint curDrawBuf = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &curFbo);
+    glGetIntegerv(GL_DRAW_BUFFER0, &curDrawBuf);
+    if (curFbo != 0) {
+      I->G->ShaderMgr->defaultBackbuffer.framebuffer = curFbo;
+      if (curDrawBuf != 0) {
+        I->G->ShaderMgr->defaultBackbuffer.drawBuffer = curDrawBuf;
+      }
+      I->G->ShaderMgr->topLevelConfig = I->G->ShaderMgr->defaultBackbuffer;
+    }
+  }
+#endif
 
   PyMOLGlobals * G = I->G;
   if(I->ModalDraw) {

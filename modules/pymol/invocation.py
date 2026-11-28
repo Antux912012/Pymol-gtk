@@ -137,7 +137,7 @@ if True:
     options.external_gui = 1
     options.force_stereo = -1 if sys.platform == 'darwin' else 0
     options.game_mode = 0
-    options.gui = 'pmg_qt'
+    options.gui = 'pmg_gtk'
     options.skin = 'normal'
     options.show_splash = 1
     options.read_stdin = 0

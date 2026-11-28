@@ -320,11 +320,14 @@ void SceneRender(PyMOLGlobals* G, const SceneRenderInfo& renderInfo)
                                   : G->ShaderMgr->topLevelConfig.framebuffer;
 
     if (renderInfo.pick != nullptr || renderInfo.sceneMultipick != nullptr) {
-      targetImage.framebuffer = CShaderMgr::OpenGLDefaultFramebufferID;
+      targetImage.framebuffer = G->ShaderMgr->defaultBackbuffer.framebuffer;
     }
 
-    if (targetImage.framebuffer == CShaderMgr::OpenGLDefaultFramebufferID) {
-      targetImage.drawBuffer = render_buffer;
+    if (targetImage.framebuffer == G->ShaderMgr->defaultBackbuffer.framebuffer) {
+      targetImage.drawBuffer =
+          (targetImage.framebuffer != CShaderMgr::OpenGLDefaultFramebufferID)
+              ? G->ShaderMgr->defaultBackbuffer.drawBuffer
+              : render_buffer;
     }
     if (renderInfo.offscreenConfig) {
       targetImage = *renderInfo.offscreenConfig;

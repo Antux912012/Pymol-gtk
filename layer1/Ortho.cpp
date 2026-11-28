@@ -1838,6 +1838,10 @@ static std::vector<GLFramebufferConfig> OrthoGetBackbuffers(
         {CShaderMgr::OpenGLDefaultFramebufferID, GL_BACK_RIGHT},
     };
   } else {
+    if (G->ShaderMgr->defaultBackbuffer.framebuffer !=
+        CShaderMgr::OpenGLDefaultFramebufferID) {
+      return {G->ShaderMgr->defaultBackbuffer};
+    }
     return {
         {CShaderMgr::OpenGLDefaultFramebufferID, GL_BACK},
     };

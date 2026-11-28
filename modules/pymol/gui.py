@@ -25,6 +25,16 @@ def get_pmgapp():
         pymol._ext_gui = createlegacypmgapp()
     return pymol._ext_gui
 
+def get_gtkwindow():
+    '''
+    Returns the PyMOLGtkGUI/AdwApplicationWindow instance, or None if not available.
+    '''
+    try:
+        from pmg_gtk.pymol_gtk_gui import window
+        return window
+    except ImportError:
+        return None
+
 def get_qtwindow():
     '''
     Returns the PyMOLQtGUI/QMainWindow instance, or None if not available.
@@ -35,6 +45,12 @@ def get_qtwindow():
     except ImportError:
         return None
 
+def get_window():
+    '''
+    Returns the active GUI window (GTK4 or Qt), or None.
+    '''
+    return get_gtkwindow() or get_qtwindow()
+
 def createlegacypmgapp():
     import pymol.plugins.legacysupport as m
     return m.createlegacypmgapp()
@@ -42,8 +58,8 @@ def createlegacypmgapp():
 # external gui control
 
 def ext_hide(_self=cmd):
-    qtwindow = get_qtwindow()
-    if qtwindow is not None:
+    win = get_window()
+    if win is not None:
         print('ignoring gui.ext_hide')
         return
 
@@ -54,8 +70,8 @@ def ext_hide(_self=cmd):
         pass
 
 def ext_show(_self=cmd):
-    qtwindow = get_qtwindow()
-    if qtwindow is not None:
+    win = get_window()
+    if win is not None:
         print('ignoring gui.ext_show')
         return
 
@@ -68,9 +84,9 @@ def ext_show(_self=cmd):
 # common actions
 
 def save_as(_self=cmd):
-    qtwindow = get_qtwindow()
-    if qtwindow is not None:
-        qtwindow.session_save_as()
+    win = get_window()
+    if win is not None:
+        win.session_save_as()
         return
 
     pymol = _self._pymol
@@ -80,9 +96,9 @@ def save_as(_self=cmd):
         pass
 
 def save_image(_self=cmd):
-    qtwindow = get_qtwindow()
-    if qtwindow is not None:
-        qtwindow.file_save_png()
+    win = get_window()
+    if win is not None:
+        win.file_save_png()
         return
 
     pymol = _self._pymol

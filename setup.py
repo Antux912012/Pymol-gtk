@@ -906,6 +906,18 @@ ext_modules += [
     ),
 ]
 
+if sys.platform.startswith("linux"):
+    ext_modules.append(
+        CMakeExtension(
+            name="pymol._gtk_gl",
+            sources=["src/gtk_gl/pymol_gtk_gl.cpp"],
+            include_dirs=[sysconfig.get_path("include")],
+            libraries=["epoxy", "EGL", "GL"],
+            library_dirs=lib_dirs,
+            extra_compile_args=["-std=c++17"],
+        )
+    )
+
 setup(
     cmdclass={
         "build_ext": build_ext_pymol,

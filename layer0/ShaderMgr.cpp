@@ -1852,8 +1852,10 @@ std::vector<unsigned char> CShaderMgr::readPixelsFrom(
   glGetIntegerv(GL_READ_BUFFER, &prevReadBuffer);
 
   if (srcConfig.framebuffer == OpenGLDefaultFramebufferID) {
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, OpenGLDefaultFramebufferID);
-    glReadBuffer(srcConfig.drawBuffer);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, defaultBackbuffer.framebuffer);
+    glReadBuffer(defaultBackbuffer.framebuffer != OpenGLDefaultFramebufferID
+                     ? defaultBackbuffer.drawBuffer
+                     : srcConfig.drawBuffer);
   } else {
     if (auto rt = getGPUBuffer<RenderTargetGL>(srcConfig.framebuffer)) {
       // TODO: bindOnlyAsRead
@@ -1881,7 +1883,7 @@ void CShaderMgr::drawPixelsTo(PyMOLGlobals* G, const Rect2D& rect,
   glGetIntegerv(GL_READ_BUFFER, &prevDrawBuffer);
 
   if (dstConfig.framebuffer == OpenGLDefaultFramebufferID) {
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, dstConfig.framebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, defaultBackbuffer.framebuffer);
   } else {
     if (auto rt = getGPUBuffer<RenderTargetGL>(dstConfig.framebuffer)) {
       // TODO: bindOnlyAsDraw?
