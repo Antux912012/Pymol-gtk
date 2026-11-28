@@ -1,0 +1,186 @@
+name: Sync Upstream, Build Flatpak & Release
+
+on:
+  schedule:
+    # Run every 12 hours to ensure <= 24h turnaround on upstream changes
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "Force Flatpak build even if upstream master has not changed"
+        type: boolean
+        default: false
+  push:
+    branches:
+      - flatpak
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      upstream_sha: ${{ steps.check.outputs.upstream_sha }}
+      upstream_tag: ${{ steps.check.outputs.upstream_tag }}
+      release_type: ${{ steps.check.outputs.release_type }}
+    steps:
+      - name: Checkout flatpak branch
+        uses: actions/checkout@v4
+        with:
+          ref: flatpak
+          fetch-depth: 0
+
+      - name: Fetch schrodinger/pymol-open-source and fast-forward master
+        id: check
+        run: |
+          set -euo pipefail
+          git remote add upstream https://github.com/schrodinger/pymol-open-source.git || true
+          git fetch upstream master --tags
+
+          # Fast-forward clean mirror of upstream master & tags
+          git push origin refs/remotes/upstream/master:refs/heads/master
+          git push origin --tags
+
+          NEW_SHA=$(git rev-parse upstream/master)
+          NEW_TAG=$(git describe --tags --abbrev=0 upstream/master)
+          TODAY=$(date -u +%Y-%m-%d)
+
+          source upstream.env
+          OLD_SHA="${UPSTREAM_SHA}"
+          OLD_TAG="${UPSTREAM_TAG}"
+
+          if [ "${NEW_SHA}" != "${OLD_SHA}" ] || [ "${{ inputs.force_build || 'false' }}" = "true" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            echo "upstream_sha=${NEW_SHA}" >> "$GITHUB_OUTPUT"
+            echo "upstream_tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"
+
+            if [ "${NEW_TAG}" != "${OLD_TAG}" ]; then
+              echo "release_type=tag" >> "$GITHUB_OUTPUT"
+            else
+              echo "release_type=nightly" >> "$GITHUB_OUTPUT"
+            fi
+
+            if [ "${NEW_SHA}" != "${OLD_SHA}" ]; then
+              VER_NUM="${NEW_TAG#v}"
+              cat > upstream.env <<EOF
+          UPSTREAM_REPO=https://github.com/schrodinger/pymol-open-source.git
+          UPSTREAM_BRANCH=master
+          UPSTREAM_TAG=${NEW_TAG}
+          UPSTREAM_SHA=${NEW_SHA}
+          PYMOL_FLATPAK_VERSION=${VER_NUM}
+          RELEASE_DATE=${TODAY}
+          EOF
+
+              python3 - "${NEW_SHA}" "${VER_NUM}" "${TODAY}" <<'PYEOF'
+          import re, sys
+          sha, ver, today = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open("flatpak/io.github.antux912012.PyMOLOpenSource.yml", "r", encoding="utf-8") as f:
+              yml = f.read()
+          yml = re.sub(r"(commit:\s*)[0-9a-fA-F]+", rf"\g<1>{sha}", yml, count=1)
+          with open("flatpak/io.github.antux912012.PyMOLOpenSource.yml", "w", encoding="utf-8") as f:
+              f.write(yml)
+          PYEOF
+
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add upstream.env flatpak/io.github.antux912012.PyMOLOpenSource.yml
+              git commit -m "chore(sync): update pinned upstream PyMOL to ${NEW_TAG} (${NEW_SHA:0:8})"
+              git push origin flatpak
+            fi
+          else
+            echo "No upstream changes since ${OLD_SHA}."
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-test:
+    needs: sync
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Free runner disk space
+        uses: jlumbroso/free-disk-space@main
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+
+      - name: Checkout flatpak branch
+        uses: actions/checkout@v4
+        with:
+          ref: flatpak
+
+      - name: Cache flatpak-builder ccache and downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            .flatpak-builder/ccache
+            .flatpak-builder/downloads
+          key: flatpak-${{ hashFiles('flatpak/io.github.antux912012.PyMOLOpenSource.yml') }}
+          restore-keys: |
+            flatpak-
+
+      - name: Build Flatpak bundle
+        uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: io.github.antux912012.PyMOLOpenSource.flatpak
+          manifest-path: flatpak/io.github.antux912012.PyMOLOpenSource.yml
+          cache-key: pymol-kde68-${{ hashFiles('flatpak/io.github.antux912012.PyMOLOpenSource.yml') }}
+
+      - name: Smoke test Python 3.12 and PyMOL inside Flatpak
+        run: |
+          flatpak install --user --reinstall -y ./repo io.github.antux912012.PyMOLOpenSource
+          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLOpenSource --version
+          flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLOpenSource -c "import pymol; print('PyMOL imported successfully')"
+          flatpak run io.github.antux912012.PyMOLOpenSource -cq -d "fab ACDEFGH, test; save /tmp/smoke.pdb; quit"
+          sha256sum io.github.antux912012.PyMOLOpenSource.flatpak > SHA256SUMS.txt
+
+      - name: Upload Flatpak bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pymol-flatpak-bundle
+          path: |
+            io.github.antux912012.PyMOLOpenSource.flatpak
+            SHA256SUMS.txt
+
+  release:
+    needs: [sync, build-and-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Flatpak bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pymol-flatpak-bundle
+
+      - name: Publish Tag Release
+        if: needs.sync.outputs.release_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.sync.outputs.upstream_tag }}-flatpak
+          name: "PyMOL Open-Source (Community Flatpak) ${{ needs.sync.outputs.upstream_tag }}"
+          prerelease: false
+          body: |
+            Unofficial community Flatpak build of Open-Source PyMOL (`${{ needs.sync.outputs.upstream_tag }}`, commit `${{ needs.sync.outputs.upstream_sha }}`) with Python 3.12 and PySide6.
+
+            > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
+          files: |
+            io.github.antux912012.PyMOLOpenSource.flatpak
+            SHA256SUMS.txt
+
+      - name: Publish Rolling Nightly Release
+        if: needs.sync.outputs.release_type != 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nightly
+          name: "PyMOL Open-Source (Community Flatpak) — Nightly (${{ needs.sync.outputs.upstream_tag }})"
+          prerelease: true
+          body: |
+            Automated community Flatpak snapshot built from upstream `master` (`${{ needs.sync.outputs.upstream_sha }}`) with Python 3.12 and PySide6.
+
+            > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
+          files: |
+            io.github.antux912012.PyMOLOpenSource.flatpak
+            SHA256SUMS.txt

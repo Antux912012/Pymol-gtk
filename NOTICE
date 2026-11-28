@@ -1,0 +1,25 @@
+PyMOL Open-Source (Community Flatpak)
+Flatpak App ID: io.github.antux912012.PyMOLOpenSource
+
+NON-AFFILIATION & TRADEMARK NOTICE
+----------------------------------
+This is an independent, unofficial community Flatpak build based on the
+Open-Source PyMOL source code (https://github.com/schrodinger/pymol-open-source).
+It is not affiliated with, endorsed by, or supported by Schrodinger, LLC,
+and is distinct from Schrodinger's official Incentive PyMOL products.
+
+PyMOL is a trademark of Schrodinger, LLC.
+
+LICENSE BOUNDARIES
+------------------
+1. Open-Source PyMOL Source Code:
+   Copyright (C) Schrodinger, LLC. Distributed under the Open-Source PyMOL
+   license in `LICENSE` (and `COPYRIGHT` where present).
+2. Flatpak Packaging & CI Automation (`flatpak/`, `.github/workflows/`):
+   Copyright (c) 2026 Antonio De Gaetano. Licensed under `BSD-3-Clause`
+   (`LICENSE.packaging`).
+3. Bundled Runtime & Libraries:
+   - Python 3.12 (`PSF-2.0`), Qt6 & PySide6 (`LGPL-3.0-only`) via
+     `org.kde.Platform//6.8` and `io.qt.PySide.BaseApp//6.8`.
+   - C++ dependencies: `glm` (`MIT`), `nlohmann-json` (`MIT`),
+     `msgpack-c` (`BSL-1.0`), `mmtf-cpp` (`MIT`), `glew` (`BSD-3-Clause AND MIT`).

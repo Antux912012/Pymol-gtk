@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Locate installed pymol_path inside /app/lib/python3.*/site-packages/pymol/pymol_path
+if [ -z "${PYMOL_PATH:-}" ]; then
+  for d in /app/lib/python3.*/site-packages/pymol/pymol_path; do
+    if [ -d "$d" ]; then
+      export PYMOL_PATH="$d"
+      break
+    fi
+  done
+fi
+
+# Prefer XCB on Wayland sessions unless user explicitly overrides QT_QPA_PLATFORM,
+# avoiding QOpenGLWidget blank-viewport issues on some Wayland compositors.
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] && [ -z "${QT_QPA_PLATFORM:-}" ]; then
+  export QT_QPA_PLATFORM="xcb"
+fi
+
+exec /usr/bin/python3 -m pymol "$@"

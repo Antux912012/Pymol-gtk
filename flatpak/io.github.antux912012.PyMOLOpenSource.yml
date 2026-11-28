@@ -1,0 +1,110 @@
+id: io.github.antux912012.PyMOLOpenSource
+runtime: org.kde.Platform
+runtime-version: "6.8"
+sdk: org.kde.Sdk
+base: io.qt.PySide.BaseApp
+base-version: "6.8"
+command: pymol
+separate-locales: false
+
+build-options:
+  env:
+    BASEAPP_REMOVE_WEBENGINE: "1"
+    BASEAPP_DISABLE_NUMPY: "0"
+
+cleanup-commands:
+  - /app/cleanup-BaseApp.sh
+
+finish-args:
+  - --device=dri
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --share=network
+  - --filesystem=home
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /lib/cmake
+  - /share/man
+  - /share/doc
+  - "*.la"
+  - "*.a"
+
+modules:
+  - name: glm
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DGLM_BUILD_TESTS=OFF
+    sources:
+      - type: archive
+        url: https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
+        sha256: 9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c
+
+  - name: nlohmann-json
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DJSON_BuildTests=OFF
+    sources:
+      - type: archive
+        url: https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.tar.gz
+        sha256: 0d8ef5af7f9794e3263480193c491549b2ba6cc74bb018906202ada498a79406
+
+  - name: msgpack-c
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DMSGPACK_BUILD_TESTS=OFF
+      - -DMSGPACK_BUILD_EXAMPLES=OFF
+    sources:
+      - type: archive
+        url: https://github.com/msgpack/msgpack-c/releases/download/c-6.1.0/msgpack-c-6.1.0.tar.gz
+        sha256: 674119f1a85b5f2ecc4c7d5c2859edf50c0b05e0c10aa0df85eefa2c8c14b796
+
+  - name: mmtf-cpp
+    buildsystem: cmake-ninja
+    sources:
+      - type: archive
+        url: https://github.com/rcsb/mmtf-cpp/archive/refs/tags/v1.1.0.tar.gz
+        sha256: 021173bdc1814b1d0541c4426277d39df2b629af53151999b137e015418f76c0
+
+  - name: glew
+    buildsystem: simple
+    build-commands:
+      - make -j${FLATPAK_BUILDER_N_JOBS} SYSTEM=linux glew.lib.shared
+      - make SYSTEM=linux GLEW_DEST=/app LIBDIR=/app/lib install
+    sources:
+      - type: archive
+        url: https://github.com/nigels-com/glew/releases/download/glew-2.2.0/glew-2.2.0.tgz
+        sha256: d4fc82893cfb00109578d0a1a2337fb8ca335b3ceccf97b97e5cc7f08e4353e1
+
+  - name: pymol-open-source
+    buildsystem: simple
+    build-commands:
+      - PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True .
+      - install -Dm755 pymol-flatpak-launcher /app/bin/pymol
+      - install -Dm644 io.github.antux912012.PyMOLOpenSource.desktop /app/share/applications/io.github.antux912012.PyMOLOpenSource.desktop
+      - install -Dm644 io.github.antux912012.PyMOLOpenSource.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLOpenSource.metainfo.xml
+      - install -Dm644 io.github.antux912012.PyMOLOpenSource.svg /app/share/icons/hicolor/scalable/apps/io.github.antux912012.PyMOLOpenSource.svg
+      - install -Dm644 LICENSE /app/share/licenses/io.github.antux912012.PyMOLOpenSource/LICENSE
+      - install -Dm644 LICENSE.packaging /app/share/licenses/io.github.antux912012.PyMOLOpenSource/LICENSE.packaging
+      - install -Dm644 NOTICE /app/share/licenses/io.github.antux912012.PyMOLOpenSource/NOTICE
+    sources:
+      - type: git
+        url: https://github.com/Antux912012/pymol-open-source.git
+        branch: master
+        commit: f00de94ffb3862ae3e041f8b8a3123a68723417d
+      - type: file
+        path: pymol-flatpak-launcher
+      - type: file
+        path: io.github.antux912012.PyMOLOpenSource.desktop
+      - type: file
+        path: io.github.antux912012.PyMOLOpenSource.metainfo.xml
+      - type: file
+        path: io.github.antux912012.PyMOLOpenSource.svg
+      - type: file
+        path: ../LICENSE
+      - type: file
+        path: ../LICENSE.packaging
+      - type: file
+        path: ../NOTICE

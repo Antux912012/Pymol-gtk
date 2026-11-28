@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.antux912012.PyMOLOpenSource</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-PyMOL-Open-Source AND LGPL-3.0-only AND BSD-3-Clause</project_license>
+  <name>PyMOL Open-Source (Community Flatpak)</name>
+  <summary>Unofficial community Flatpak of Open-Source PyMOL with Python 3.12</summary>
+  <description>
+    <p>
+      Open-Source PyMOL is a molecular visualization system for rendering 3D macromolecular structures, small molecules, electron density maps, and molecular dynamics trajectories.
+    </p>
+    <p>
+      This community Flatpak bundles a complete Python 3.12 runtime, PySide6 (Qt6), NumPy, GLEW, GLM, msgpack-c, mmtf-cpp, and nlohmann-json for out-of-the-box structural biology workflows on Linux.
+    </p>
+    <p>
+      Trademark &amp; Non-Affiliation Notice: This is an independent, unofficial community Flatpak build based on the Open-Source PyMOL source code. It is not affiliated with, endorsed by, or supported by Schrodinger, LLC, and is distinct from Schrodinger's official Incentive PyMOL products. PyMOL is a trademark of Schrodinger, LLC.
+    </p>
+  </description>
+  <categories>
+    <category>Science</category>
+    <category>Chemistry</category>
+    <category>Biology</category>
+    <category>Education</category>
+  </categories>
+  <launchable type="desktop-id">io.github.antux912012.PyMOLOpenSource.desktop</launchable>
+  <url type="homepage">https://github.com/Antux912012/pymol-open-source</url>
+  <url type="bugtracker">https://github.com/Antux912012/pymol-open-source/issues</url>
+  <url type="vcs-browser">https://github.com/Antux912012/pymol-open-source</url>
+  <provides>
+    <binary>pymol</binary>
+  </provides>
+  <developer id="io.github.antux912012">
+    <name>Antux912012 (Community Maintainer)</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="3.1.0" date="2026-11-28" type="stable">
+      <description>
+        <p>Initial community Flatpak release built from Open-Source PyMOL master (v3.1.0+) with Python 3.12, PySide6 (LGPL-3.0-only), NumPy, GLEW, GLM, mmtf-cpp, and nlohmann-json.</p>
+      </description>
+    </release>
+  </releases>
+</component>
