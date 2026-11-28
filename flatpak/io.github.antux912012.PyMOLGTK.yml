@@ -60,6 +60,7 @@ modules:
   - name: msgpack-cxx
     buildsystem: cmake-ninja
     config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - -DMSGPACK_CXX17=ON
       - -DMSGPACK_USE_BOOST=OFF
       - -DMSGPACK_BUILD_TESTS=OFF
@@ -71,6 +72,8 @@ modules:
 
   - name: mmtf-cpp
     buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
     sources:
       - type: archive
         url: https://github.com/rcsb/mmtf-cpp/archive/refs/tags/v1.1.0.tar.gz
