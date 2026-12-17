@@ -23,11 +23,13 @@ from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_se
 from .builder import BuilderPanel
 from .command_palette import show_command_palette
 from .inspector_panels import WizardPanel
+from .layers_panel import LayersPanel
 from .managergui_gtk import show_plugin_manager_dialog
 from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
 from .mimic_tk import install_tk_shims
 from .movieexport import show_movie_export_dialog
+from .preferences_dialog import PreferencesManager, show_preferences_dialog
 from .properties_dialog import show_properties_dialog
 from .pymol_gl_viewport import PyMOLGLViewport
 from .render_studio import build_render_popover
@@ -89,6 +91,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._pml_history = []
         self.history_mgr = SessionHistoryManager(self)
         self.recovery_mgr = CrashRecoveryManager(self)
+        self.prefs_mgr = PreferencesManager(self)
 
         self._load_css()
         self._build_ui()
@@ -101,7 +104,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._setup_actions()
         self._build_full_menubar()
         self._wire_pymol_hooks()
+        self.prefs_mgr.apply_layout()
+        self.prefs_mgr.apply_custom_shortcuts()
         self.recovery_mgr.start()
+        if not self.prefs_mgr.data.get("tour_completed", False):
+            self._start_first_run_tour()
 
         self.connect("close-request", self._on_close_request)
         self._feedback_timer = GLib.timeout_add(300, self._update_feedback)
@@ -205,6 +212,24 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         )
         header.pack_end(self.btn_drawer_toggle)
 
+        self.btn_layers_toggle = Gtk.ToggleButton(
+            icon_name="view-list-symbolic",
+            tooltip_text="Toggle Objects & Layers Panel (F10)",
+            active=True,
+        )
+        header.pack_end(self.btn_layers_toggle)
+
+        # Outer Layers/Objects SplitView (Right or Left per user preference)
+        self.layers_split = Adw.OverlaySplitView()
+        self.layers_split.set_sidebar_position(Gtk.PackType.END)
+        self.layers_split.set_show_sidebar(True)
+        self.layers_split.set_min_sidebar_width(260)
+        self.layers_split.set_max_sidebar_width(360)
+        self.btn_layers_toggle.bind_property(
+            "active", self.layers_split, "show-sidebar", 0
+        )
+        toolbar_view.set_content(self.layers_split)
+
         # Collapsible Left Utility Drawer (Adw.OverlaySplitView)
         self.split_view = Adw.OverlaySplitView()
         self.split_view.set_show_sidebar(False)
@@ -213,7 +238,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.btn_drawer_toggle.bind_property(
             "active", self.split_view, "show-sidebar", 0
         )
-        toolbar_view.set_content(self.split_view)
+        self.layers_split.set_content(self.split_view)
 
         # Workspace container: Tab bar + Side-by-Side Comparison bar + Main vertical paned
         workspace_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -293,8 +318,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         self.add_workspace_tab("Workspace 1")
 
-        # Now that self.cmd is initialized, populate utility sidebar
+        # Now that self.cmd is initialized, populate utility sidebar and layers panel
         self.split_view.set_sidebar(self._build_utility_sidebar())
+        self.layers_panel = LayersPanel(self)
+        self.layers_split.set_sidebar(self.layers_panel)
+        self.layers_panel.refresh(force=True)
 
         # Command & Output Drawer
         self.cmd_drawer = self._build_command_drawer()
@@ -616,9 +644,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         menu.append_section(None, sec1)
 
         sec2 = Gio.Menu()
+        sec2.append("Preferences…", "win.preferences")
         sec2.append("Guided Tour…", "win.guided_tour")
         sec2.append("Command Palette…", "win.command_palette")
-        sec2.append("Command Reference…", "win.command_reference")
+        sec2.append("Commands Manual…", "win.command_reference")
         sec2.append("Keyboard Shortcuts", "win.shortcuts")
         sec2.append("About PyMOL-GTK", "win.about")
         menu.append_section(None, sec2)
@@ -641,8 +670,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "new_session": lambda *_: self._run_cmd("reinitialize"),
             "reinitialize": lambda *_: self._run_cmd("reinitialize"),
             "toggle_drawer": lambda *_: self.btn_drawer_toggle.set_active(not self.btn_drawer_toggle.get_active()),
+            "toggle_layers": lambda *_: self.btn_layers_toggle.set_active(not self.btn_layers_toggle.get_active()),
             "toggle_cmd": lambda *_: self.btn_cmd_toggle.set_active(not self.btn_cmd_toggle.get_active()),
             "toggle_seq": lambda *_: self.btn_seq_toggle.set_active(not self.btn_seq_toggle.get_active()),
+            "preferences": lambda *_: show_preferences_dialog(self),
             "focus_cli": lambda *_: self._focus_cli(),
             "command_palette": lambda *_: self.show_command_palette(),
             "command_reference": lambda *_: self.show_command_reference(),
@@ -667,6 +698,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "win.fetch": ["<Control><Shift>f"],
             "win.save": ["<Control>s"],
             "win.toggle_drawer": ["F8", "<Control>b"],
+            "win.toggle_layers": ["F10"],
+            "win.preferences": ["<Control>comma"],
             "win.toggle_cmd": ["F9", "<Control>grave"],
             "win.toggle_seq": ["F7"],
             "win.focus_cli": ["<Control>l", "slash"],
@@ -860,6 +893,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                     if n_sel > 0:
                         subtitle += f" · {n_sel:,} selected"
                 self.window_title.set_subtitle(subtitle)
+                if getattr(self, "layers_panel", None) is not None:
+                    self.layers_panel.refresh(force=True)
                 if getattr(self, "seq_revealer", None) is not None and self.seq_revealer.get_reveal_child():
                     self.sequence_strip.refresh_chains(force=True)
                 self.viewport.queue_draw()
@@ -1206,6 +1241,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.maximize()
         elif action in (6, "fit"):
             self.unmaximize()
+
+    def _start_first_run_tour(self):
+        self.prefs_mgr.data["tour_completed"] = True
+        self.prefs_mgr.save()
+        self.tour_card.start_tour()
+        return False
 
     def show_command_palette(self):
         def _insert(text):
