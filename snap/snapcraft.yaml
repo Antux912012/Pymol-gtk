@@ -107,8 +107,9 @@ parts:
       install -Dm755 snap/local/pymol-gtk-snap-launcher "$CRAFT_PART_INSTALL/usr/bin/pymol-gtk"
       install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop "$CRAFT_PART_INSTALL/usr/share/applications/io.github.antux912012.PyMOLGTK.desktop"
       install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml"
-      install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.svg "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/scalable/apps/io.github.antux912012.PyMOLGTK.svg"
-      install -Dm644 snap/gui/pymol-gtk.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/io.github.antux912012.PyMOLGTK.png"
+      for s in 16 24 32 48 64 128 256 512; do
+        install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.PyMOLGTK.png"
+      done
       install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE"
       install -Dm644 LICENSE.packaging "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE.packaging"
       install -Dm644 NOTICE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/NOTICE"

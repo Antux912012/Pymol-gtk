@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="flatpak/icons/128x128/io.github.antux912012.PyMOLGTK.png" width="128" height="128" alt="PyMOL-GTK Icon">
+</p>
+
 # PyMOL-GTK (v0.0.2 — Experimental)
 
 > **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.2`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!

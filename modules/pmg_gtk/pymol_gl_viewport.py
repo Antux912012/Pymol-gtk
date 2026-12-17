@@ -388,8 +388,12 @@ class PyMOLGLViewport(Gtk.Widget):
         for gfile in files:
             path = gfile.get_path()
             if path:
-                self.cmd.load(path, async_=1)
+                if self.gui is not None:
+                    from . import file_dialogs
+                    file_dialogs.load_dialog(self.gui, path)
+                else:
+                    self.cmd.load(path, async_=1)
                 loaded += 1
         if loaded and self.gui is not None:
-            self.gui.show_toast(f"Loading {loaded} file(s)…")
+            self.gui.show_toast(f"Loaded {loaded} dropped file(s)")
         return loaded > 0

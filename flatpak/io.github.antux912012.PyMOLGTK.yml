@@ -94,7 +94,7 @@ modules:
       - install -Dm755 flatpak/pymol-gtk-launcher /app/bin/pymol-gtk
       - install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop /app/share/applications/io.github.antux912012.PyMOLGTK.desktop
       - install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml
-      - install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.svg /app/share/icons/hicolor/scalable/apps/io.github.antux912012.PyMOLGTK.svg
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" "/app/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.PyMOLGTK.png"; done
       - install -Dm644 LICENSE /app/share/licenses/io.github.antux912012.PyMOLGTK/LICENSE
       - install -Dm644 LICENSE.packaging /app/share/licenses/io.github.antux912012.PyMOLGTK/LICENSE.packaging
       - install -Dm644 NOTICE /app/share/licenses/io.github.antux912012.PyMOLGTK/NOTICE

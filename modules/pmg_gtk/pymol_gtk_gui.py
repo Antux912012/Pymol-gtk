@@ -22,6 +22,7 @@ from . import file_dialogs
 from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_settings_dialog
 from .builder import BuilderPanel
 from .command_palette import show_command_palette
+from .inspector_panels import WizardPanel
 from .managergui_gtk import show_plugin_manager_dialog
 from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
@@ -29,8 +30,11 @@ from .mimic_tk import install_tk_shims
 from .movieexport import show_movie_export_dialog
 from .properties_dialog import show_properties_dialog
 from .pymol_gl_viewport import PyMOLGLViewport
+from .render_studio import build_render_popover
 from .scene_bin_gui import SceneBinWidget, show_scene_panel_dialog
+from .session_safety import CrashRecoveryManager, SessionHistoryManager
 from .shortcut_menu_gui import show_shortcut_menu_dialog
+from .style_popovers import build_binding_site_popover, build_style_popover
 from .TextEditor import open_text_editor
 from .tour_and_docs import build_guided_tour_card, show_command_reference
 from .volume import VolumePanel
@@ -81,12 +85,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._current_session_path = None
         self.initialdir = os.getcwd()
         self.menu_controller = None
+        self._pml_history = []
+        self.history_mgr = SessionHistoryManager(self)
+        self.recovery_mgr = CrashRecoveryManager(self)
 
         self._load_css()
         self._build_ui()
         self._setup_actions()
         self._build_full_menubar()
         self._wire_pymol_hooks()
+        self.recovery_mgr.start()
 
         self.connect("close-request", self._on_close_request)
         self._feedback_timer = GLib.timeout_add(300, self._update_feedback)
@@ -99,6 +107,14 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             Gtk.StyleContext.add_provider_for_display(
                 display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
+            icon_theme = Gtk.IconTheme.get_for_display(display)
+            local_icons = os.path.abspath(
+                os.path.join(os.path.dirname(__file__), "..", "..", "flatpak", "icons")
+            )
+            if os.path.isdir(local_icons):
+                icon_theme.add_search_path(local_icons)
+        Gtk.Window.set_default_icon_name(APP_ID)
+        self.set_icon_name(APP_ID)
 
     def _build_ui(self):
         self.toast_overlay = Adw.ToastOverlay()
@@ -127,12 +143,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         undo_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         undo_box.add_css_class("linked")
-        btn_undo = Gtk.Button(icon_name="edit-undo-symbolic", tooltip_text="Undo (Ctrl+Z)")
-        btn_undo.connect("clicked", lambda _b: self._run_cmd("undo"))
-        btn_redo = Gtk.Button(icon_name="edit-redo-symbolic", tooltip_text="Redo (Ctrl+Shift+Z)")
-        btn_redo.connect("clicked", lambda _b: self._run_cmd("redo"))
-        undo_box.append(btn_undo)
-        undo_box.append(btn_redo)
+        self.btn_undo = Gtk.Button(icon_name="edit-undo-symbolic", tooltip_text="Undo (Ctrl+Z)", sensitive=False)
+        self.btn_undo.connect("clicked", lambda _b: self.history_mgr.undo())
+        self.btn_redo = Gtk.Button(icon_name="edit-redo-symbolic", tooltip_text="Redo (Ctrl+Shift+Z)", sensitive=False)
+        self.btn_redo.connect("clicked", lambda _b: self.history_mgr.redo())
+        undo_box.append(self.btn_undo)
+        undo_box.append(self.btn_redo)
         header.pack_start(undo_box)
 
         self.window_title = Adw.WindowTitle(title="PyMOL-GTK", subtitle="0 atoms · 0 objects")
@@ -144,11 +160,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         header.pack_end(menu_btn)
 
         render_btn = Gtk.MenuButton(icon_name="camera-photo-symbolic", tooltip_text="Render & Ray Studio")
-        render_btn.set_popover(self._build_render_popover())
+        render_btn.set_popover(build_render_popover(self))
         header.pack_end(render_btn)
 
-        style_btn = Gtk.MenuButton(icon_name="applications-graphics-symbolic", tooltip_text="Quick Style & Background")
-        style_btn.set_popover(self._build_style_popover())
+        pocket_btn = Gtk.MenuButton(icon_name="find-location-symbolic", tooltip_text="Binding Site & Measure")
+        pocket_btn.set_popover(build_binding_site_popover(self))
+        header.pack_end(pocket_btn)
+
+        style_btn = Gtk.MenuButton(icon_name="applications-graphics-symbolic", tooltip_text="Quick Style & Colorblind Palettes")
+        style_btn.set_popover(build_style_popover(self))
         header.pack_end(style_btn)
 
         btn_palette = Gtk.Button(icon_name="system-search-symbolic", tooltip_text="Command Palette (Ctrl+K)")
@@ -180,13 +200,62 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         )
         toolbar_view.set_content(self.split_view)
 
+        # Workspace container: Tab bar + Side-by-Side Comparison bar + Main vertical paned
+        workspace_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.split_view.set_content(workspace_box)
+
+        self._tab_counter = 0
+        self._active_tab_page = None
+        self._tab_states = {}
+        self.tab_view = Adw.TabView()
+        self.tab_view.set_visible(False)
+        self.tab_view.connect("notify::selected-page", self._on_tab_selected)
+        self.tab_view.connect("close-page", self._on_tab_close_requested)
+        workspace_box.append(self.tab_view)
+
+        tab_strip = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        tab_strip.add_css_class("toolbar")
+        tab_strip.set_margin_start(6)
+        tab_strip.set_margin_end(6)
+
+        self.tab_bar = Adw.TabBar(view=self.tab_view)
+        self.tab_bar.set_autohide(False)
+        self.tab_bar.set_expand_tabs(False)
+        self.tab_bar.set_hexpand(True)
+        tab_strip.append(self.tab_bar)
+
+        btn_new_tab = Gtk.Button(
+            icon_name="tab-new-symbolic",
+            tooltip_text="New Workspace Tab (Ctrl+T)",
+        )
+        btn_new_tab.add_css_class("flat")
+        btn_new_tab.connect("clicked", lambda _b: self.add_workspace_tab())
+        tab_strip.append(btn_new_tab)
+
+        self.btn_side_by_side = Gtk.ToggleButton(
+            tooltip_text="Side-by-Side Comparison Mode (Synchronized 3D Grid)",
+        )
+        sbs_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        sbs_box.append(Gtk.Image.new_from_icon_name("view-dual-symbolic"))
+        sbs_box.append(Gtk.Label(label="Side-by-Side"))
+        self.btn_side_by_side.set_child(sbs_box)
+        self.btn_side_by_side.connect("toggled", self._on_toggle_side_by_side)
+        tab_strip.append(self.btn_side_by_side)
+        workspace_box.append(tab_strip)
+
+        self.comparison_revealer = Gtk.Revealer()
+        self.comparison_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.comparison_revealer.set_child(self._build_comparison_bar())
+        workspace_box.append(self.comparison_revealer)
+
         # Main vertical paned: 3D Workspace + Command Drawer
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
+        self.paned.set_vexpand(True)
         self.paned.set_shrink_start_child(False)
         self.paned.set_shrink_end_child(True)
         self.paned.set_resize_start_child(True)
         self.paned.set_resize_end_child(False)
-        self.split_view.set_content(self.paned)
+        workspace_box.append(self.paned)
 
         # 3D Viewport + Empty-State Onboarding Overlay
         overlay = Gtk.Overlay()
@@ -200,6 +269,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.tour_card = build_guided_tour_card(self)
         overlay.add_overlay(self.tour_card)
         self.paned.set_start_child(overlay)
+
+        self.add_workspace_tab("Workspace 1")
 
         # Now that self.cmd is initialized, populate utility sidebar
         self.split_view.set_sidebar(self._build_utility_sidebar())
@@ -218,11 +289,13 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.builder_panel = BuilderPanel(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
         self.scene_panel = SceneBinWidget(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
         self.volume_panel = VolumePanel(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
+        self.wizard_panel = WizardPanel(self)
         self.settings_panel = PyMOLAdvancedSettingsWidget(self.cmd)
 
         stack.add_titled_with_icon(self.builder_panel, "builder", "Builder", "applications-science-symbolic")
         stack.add_titled_with_icon(self.scene_panel, "scenes", "Scenes", "view-grid-symbolic")
         stack.add_titled_with_icon(self.volume_panel, "volume", "Volume", "view-paged-symbolic")
+        stack.add_titled_with_icon(self.wizard_panel, "wizard", "Wizard", "tools-check-spelling-symbolic")
         stack.add_titled_with_icon(self.settings_panel, "props", "Settings", "preferences-system-symbolic")
 
         box.append(stack)
@@ -315,6 +388,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         mov_grp.append(b_mclear)
         qa_bar.append(mov_grp)
 
+        pml_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        pml_grp.add_css_class("linked")
+        btn_copy_pml = Gtk.Button(label="Copy .pml", tooltip_text="Copy reproducible .pml session script to clipboard")
+        btn_copy_pml.connect("clicked", lambda _b: self._copy_pml_script())
+        btn_save_pml = Gtk.Button(label="Export .pml…", tooltip_text="Save reproducible .pml script")
+        btn_save_pml.connect("clicked", lambda _b: self._export_pml_script())
+        pml_grp.append(btn_copy_pml)
+        pml_grp.append(btn_save_pml)
+        qa_bar.append(pml_grp)
+
         qa_scroll.set_child(qa_bar)
         box.append(qa_scroll)
 
@@ -358,72 +441,60 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.append(cli_row)
         return box
 
-    def _build_style_popover(self) -> Gtk.Popover:
-        pop = Gtk.Popover()
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_size_request(310, -1)
+    def push_undo_checkpoint(self, label: str = ""):
+        self.history_mgr.push_checkpoint(label)
 
-        title = Gtk.Label(label="Quick Style & Background", xalign=0)
-        title.add_css_class("heading")
-        box.append(title)
+    def record_pml(self, line: str):
+        line = (line or "").strip()
+        if line:
+            self._pml_history.append(line)
 
-        target_dd = Gtk.DropDown.new_from_strings(["all"])
-        targets_ref = ["all"]
+    def _apply_style_rep(self, rep: str):
+        target = "sele" if "sele" in (self.cmd.get_names("selections") or []) and self.cmd.count_atoms("sele") > 0 else "all"
+        self.push_undo_checkpoint(f"as {rep}")
+        self.cmd.as_(rep, target)
+        self.record_pml(f"as {rep}, {target}")
+        self.viewport.queue_draw()
 
-        def _refresh_targets(*_a):
-            items = ["all"]
-            try:
-                if "sele" in self.cmd.get_names("selections"):
-                    items.append("sele")
-                items.extend(self.cmd.get_names("public_objects"))
-            except Exception:
-                pass
-            targets_ref[:] = items
-            target_dd.set_model(Gtk.StringList.new(items))
+    def _apply_style_color(self, fn, label_hint: str = "color"):
+        target = "sele" if "sele" in (self.cmd.get_names("selections") or []) and self.cmd.count_atoms("sele") > 0 else "all"
+        self.push_undo_checkpoint(label_hint)
+        fn(target)
+        self.record_pml(f"# {label_hint} applied to {target}")
+        self.viewport.queue_draw()
 
-        def _cur_target():
-            idx = target_dd.get_selected()
-            return targets_ref[idx] if 0 <= idx < len(targets_ref) else "all"
+    def _build_pml_text(self) -> str:
+        lines = ["# Reproducible PyMOL-GTK session script"]
+        lines.extend(self._pml_history)
+        try:
+            view_cmd = self.cmd.get_view(3)
+            if view_cmd:
+                lines.append(view_cmd.strip())
+        except Exception:
+            pass
+        return "\n".join(lines) + "\n"
 
-        box.append(target_dd)
+    def _copy_pml_script(self):
+        text = self._build_pml_text()
+        display = Gdk.Display.get_default()
+        if display is not None:
+            display.get_clipboard().set(text)
+            self.show_toast(f"Copied .pml script ({len(self._pml_history)} commands)")
 
-        rep_flow = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=3, homogeneous=True, selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
-        for lbl, rep in [("Cartoon", "cartoon"), ("Sticks", "sticks"), ("Spheres", "spheres"), ("Surface", "surface"), ("Lines", "lines"), ("Ribbon", "ribbon")]:
-            b = Gtk.Button(label=lbl)
-            b.connect("clicked", lambda _b, r=rep: (self.cmd.as_(r, _cur_target()), self.viewport.queue_draw()))
-            rep_flow.append(b)
-        box.append(rep_flow)
+    def _export_pml_script(self):
+        dialog = Gtk.FileDialog(title="Export Reproducible .pml Script", initial_name="session.pml")
+        dialog.save(self, None, self._on_pml_save_done)
 
-        col_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        col_row.add_css_class("linked")
-        for lbl, fn in [
-            ("Chain", lambda t: self.cmd.util.cbc(t)),
-            ("Element", lambda t: self.cmd.util.cbaw(t)),
-            ("Rainbow", lambda t: self.cmd.spectrum("count", "rainbow", t)),
-            ("B-Factor", lambda t: self.cmd.spectrum("b", "blue_white_red", t)),
-        ]:
-            b = Gtk.Button(label=lbl)
-            b.set_hexpand(True)
-            b.connect("clicked", lambda _b, f=fn: (f(_cur_target()), self.viewport.queue_draw()))
-            col_row.append(b)
-        box.append(col_row)
-
-        bg_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        bg_row.add_css_class("linked")
-        for lbl, col in [("Black BG", "black"), ("White BG", "white"), ("Gray BG", "grey50")]:
-            b = Gtk.Button(label=lbl)
-            b.set_hexpand(True)
-            b.connect("clicked", lambda _b, c=col: (self.cmd.bg_color(c), self.viewport.queue_draw()))
-            bg_row.append(b)
-        box.append(bg_row)
-
-        pop.connect("show", _refresh_targets)
-        pop.set_child(box)
-        return pop
+    def _on_pml_save_done(self, dialog, result):
+        try:
+            gfile = dialog.save_finish(result)
+        except GLib.Error:
+            return
+        path = gfile.get_path()
+        if path:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(self._build_pml_text())
+            self.show_toast(f"Exported {gfile.get_basename()}")
 
     def _get_view_cmd(self):
         try:
@@ -554,6 +625,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "command_palette": lambda *_: self.show_command_palette(),
             "command_reference": lambda *_: self.show_command_reference(),
             "guided_tour": lambda *_: self.tour_card.start_tour(),
+            "undo": lambda *_: self.history_mgr.undo(),
+            "redo": lambda *_: self.history_mgr.redo(),
+            "new_tab": lambda *_: self.add_workspace_tab(),
+            "toggle_side_by_side": lambda *_: self.btn_side_by_side.set_active(
+                not self.btn_side_by_side.get_active()
+            ),
             "shortcuts": lambda *_: self.show_shortcuts(),
             "about": lambda *_: self.show_about(),
         }
@@ -572,6 +649,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "win.focus_cli": ["<Control>l", "slash"],
             "win.command_palette": ["<Control>k"],
             "win.command_reference": ["F1"],
+            "win.new_tab": ["<Control>t"],
+            "win.undo": ["<Control>z"],
+            "win.redo": ["<Control><Shift>z", "<Control>y"],
             "win.shortcuts": ["<Control>question"],
         }
         for act_name, keys in accels.items():
@@ -648,6 +728,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.cmd_drawer.set_visible(btn.get_active())
 
     def _run_cmd(self, command: str):
+        self.push_undo_checkpoint(command.split()[0] if command.strip() else "cmd")
+        self.record_pml(command)
         try:
             self.cmd.do(command)
         except Exception as exc:
@@ -662,6 +744,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._history_idx = -1
         entry.set_text("")
         self._append_log(f"PyMOL> {text}\n")
+        self.push_undo_checkpoint(text.split()[0])
+        self.record_pml(text)
         self.doTypedCommand(text)
         self._refresh_header_telemetry(force=True)
         self.viewport.queue_draw()
@@ -713,6 +797,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
             if self.menu_controller is not None:
                 self.menu_controller.sync_setting_updates()
+            if getattr(self, "wizard_panel", None) is not None:
+                self.wizard_panel.refresh()
 
             if has_feedback or in_progress or was_in_progress:
                 self._telemetry_idle_ticks = 0
@@ -1125,14 +1211,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def show_about(self):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
+            application_icon=APP_ID,
             version="0.0.2",
-            developer_name="Antux912012 (Community Maintainer)",
+            developer_name="Antonio De Gaetano (Antux912012)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
             license_type=Gtk.License.CUSTOM,
             license=(
-                "Open-Source PyMOL License (LICENSE) & BSD-3-Clause (LICENSE.packaging).\n\n"
-                "NON-COMMERCIAL & SCIENTIFIC USE DISCLAIMER: Provided 'AS IS' without warranty of any kind. "
+                "Open-Source PyMOL License (LICENSE) and BSD-3-Clause (LICENSE.packaging).\n\n"
+                "NON-COMMERCIAL and SCIENTIFIC USE DISCLAIMER: Provided 'AS IS' without warranty of any kind. "
                 "Not intended for clinical, medical, or diagnostic use.\n\n"
                 "PRIVACY: Zero telemetry or analytics are collected. Structure fetching contacts external "
                 "public databases (wwPDB/RCSB/PDBe/PDBj/PubChem/AlphaFold DB) over HTTPS only when initiated by the user."
@@ -1144,13 +1231,227 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             ),
             copyright="Open-Source PyMOL Copyright (C) Schrodinger, LLC; GTK4 Port (C) 2026 Antonio De Gaetano",
         )
+        about.add_link("Open-Source PyMOL (Upstream)", "https://github.com/schrodinger/pymol-open-source")
+        about.add_link("PyMOL-GTK Repository", "https://github.com/Antux912012/Pymol-gtk")
+        about.add_link("Developer GitHub (@Antux912012)", "https://github.com/Antux912012")
         about.present(self)
 
-    def _on_close_request(self, _win):
+    def _build_comparison_bar(self) -> Gtk.Widget:
+        bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        bar.set_margin_start(10)
+        bar.set_margin_end(10)
+        bar.set_margin_top(4)
+        bar.set_margin_bottom(6)
+
+        badge = Gtk.Label(label="Side-by-Side Comparison:")
+        badge.add_css_class("heading")
+        bar.append(badge)
+
+        self._cmp_model_a = Gtk.StringList()
+        self._cmp_model_b = Gtk.StringList()
+        self._cmp_drop_a = Gtk.DropDown(model=self._cmp_model_a)
+        self._cmp_drop_b = Gtk.DropDown(model=self._cmp_model_b)
+        self._cmp_drop_a.set_tooltip_text("Reference / Mobile Object A")
+        self._cmp_drop_b.set_tooltip_text("Target Object B")
+        bar.append(self._cmp_drop_a)
+        bar.append(Gtk.Label(label="vs"))
+        bar.append(self._cmp_drop_b)
+
+        for method, label in (("align", "Align"), ("super", "Super"), ("cealign", "CEAlign")):
+            btn = Gtk.Button(label=label)
+            btn.connect("clicked", lambda _b, m=method: self._run_side_by_side_align(m))
+            bar.append(btn)
+
+        btn_refresh = Gtk.Button(icon_name="view-refresh-symbolic", tooltip_text="Refresh object list")
+        btn_refresh.connect("clicked", lambda _b: self._refresh_comparison_objects())
+        bar.append(btn_refresh)
+
+        self._cmp_rmsd_label = Gtk.Label(label="Grid Sync Active")
+        self._cmp_rmsd_label.add_css_class("dim-label")
+        self._cmp_rmsd_label.set_hexpand(True)
+        self._cmp_rmsd_label.set_xalign(1.0)
+        bar.append(self._cmp_rmsd_label)
+        return bar
+
+    def _refresh_comparison_objects(self):
+        objs = self.cmd.get_names("objects") or []
+        for model in (self._cmp_model_a, self._cmp_model_b):
+            while model.get_n_items() > 0:
+                model.remove(0)
+            for name in objs:
+                model.append(name)
+        if len(objs) >= 2:
+            self._cmp_drop_a.set_selected(0)
+            self._cmp_drop_b.set_selected(1)
+        elif len(objs) == 1:
+            self._cmp_drop_a.set_selected(0)
+            self._cmp_drop_b.set_selected(0)
+
+    def _on_toggle_side_by_side(self, btn):
+        active = btn.get_active()
+        self.cmd.set("grid_mode", 1 if active else 0)
+        if active:
+            self.cmd.set("grid_slot", -1)
+            self._refresh_comparison_objects()
+            self._cmp_rmsd_label.set_text("Grid Sync Active")
+            self.show_toast("Side-by-Side Comparison enabled (grid_mode=1)")
+        else:
+            self.show_toast("Single Viewport mode restored")
+        self.comparison_revealer.set_reveal_child(active)
+        self.viewport.queue_draw()
+
+    def _run_side_by_side_align(self, method: str):
+        item_a = self._cmp_drop_a.get_selected_item()
+        item_b = self._cmp_drop_b.get_selected_item()
+        if item_a is None or item_b is None:
+            self.show_toast("Load at least two objects to compare")
+            return
+        obj_a = item_a.get_string()
+        obj_b = item_b.get_string()
+        if obj_a == obj_b:
+            self.show_toast("Select two distinct objects to align")
+            return
+        try:
+            fn = getattr(self.cmd, method)
+            res = fn(obj_a, obj_b)
+            rmsd = res[0] if isinstance(res, (tuple, list)) and res else res
+            msg = f"{method}({obj_a}, {obj_b}) RMSD: {float(rmsd):.3f} Å"
+        except Exception as exc:
+            msg = f"{method} failed: {exc}"
+        self._cmp_rmsd_label.set_text(msg)
+        self.show_toast(msg)
+        self.viewport.queue_draw()
+
+    def add_workspace_tab(self, title: str = None):
+        self._tab_counter += 1
+        label = title or f"Workspace {self._tab_counter}"
+        page = self.tab_view.append(Gtk.Box())
+        page.set_title(label)
+        self._tab_states[page] = {
+            "scene_key": f"_gtk_tab_{self._tab_counter}",
+            "grid_mode": bool(self.btn_side_by_side.get_active()),
+            "saved": False,
+        }
+        self.tab_view.set_selected_page(page)
+        return page
+
+    def _on_tab_selected(self, tab_view, _pspec):
+        new_page = tab_view.get_selected_page()
+        old_page = getattr(self, "_active_tab_page", None)
+        if old_page is new_page:
+            return
+        if old_page is not None and old_page in self._tab_states:
+            st = self._tab_states[old_page]
+            try:
+                self.cmd.scene(st["scene_key"], "store", quiet=1)
+                st["view"] = self.cmd.get_view()
+                st["grid_mode"] = bool(self.btn_side_by_side.get_active())
+                st["saved"] = True
+            except Exception:
+                pass
+        self._active_tab_page = new_page
+        if new_page is not None and new_page in self._tab_states:
+            st = self._tab_states[new_page]
+            if st.get("saved"):
+                try:
+                    self.cmd.scene(st["scene_key"], "recall", animate=0, quiet=1)
+                    if "view" in st:
+                        self.cmd.set_view(st["view"])
+                except Exception:
+                    pass
+            target_grid = bool(st.get("grid_mode", False))
+            if self.btn_side_by_side.get_active() != target_grid:
+                self.btn_side_by_side.set_active(target_grid)
+        self.viewport.queue_draw()
+
+    def _on_tab_close_requested(self, tab_view, page):
+        if tab_view.get_n_pages() <= 1:
+            self.show_toast("Cannot close the last workspace tab")
+            tab_view.close_page_finish(page, False)
+            return True
+        st = self._tab_states.pop(page, None)
+        if st and st.get("saved"):
+            try:
+                self.cmd.scene(st["scene_key"], "delete", quiet=1)
+            except Exception:
+                pass
+        if self._active_tab_page is page:
+            self._active_tab_page = None
+        tab_view.close_page_finish(page, True)
+        return True
+
+    def _finish_close(self):
+        self._force_close = True
         self._closing = True
+        self.recovery_mgr.stop_clean()
         if self._feedback_timer:
             GLib.source_remove(self._feedback_timer)
-            self._closing = False
+        self._feedback_timer = 0
+        try:
+            self.viewport.pymol.stop()
+        except Exception as exc:
+            print(f"Plugin initialization warning: {exc}")
+        self.close()
+
+    def _on_close_save_done(self, dialog, result):
+        try:
+            gfile = dialog.save_finish(result)
+        except GLib.Error:
+            return
+        path = gfile.get_path()
+        if path:
+            self._current_session_path = path
+            self.cmd.save(path)
+            self._finish_close()
+
+    def _on_close_prompt_response(self, _dialog, response):
+        if response == "discard":
+            self._finish_close()
+        elif response == "save":
+            if self._current_session_path:
+                self.cmd.save(self._current_session_path)
+                self._finish_close()
+            else:
+                dialog = Gtk.FileDialog(title="Save PyMOL Session", initial_name="session.pse")
+                dialog.save(self, None, self._on_close_save_done)
+
+    def _on_close_request(self, _win):
+        if getattr(self, "_force_close", False):
+            self._closing = True
+            if self._feedback_timer:
+                GLib.source_remove(self._feedback_timer)
+            self._feedback_timer = 0
+            try:
+                self.viewport.pymol.stop()
+            except Exception as exc:
+                print(f"Plugin initialization warning: {exc}")
+            return False
+
+        try:
+            has_objects = bool(self.cmd.get_names("objects"))
+        except Exception:
+            has_objects = False
+
+        if has_objects:
+            dialog = Adw.AlertDialog(
+                heading="Save Project Before Closing?",
+                body="You have molecular objects open in the workspace. Save your PyMOL session (.pse) before exiting?",
+            )
+            dialog.add_response("cancel", "Cancel")
+            dialog.add_response("discard", "Discard")
+            dialog.add_response("save", "Save…")
+            dialog.set_response_appearance("discard", Adw.ResponseAppearance.DESTRUCTIVE)
+            dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED)
+            dialog.set_default_response("save")
+            dialog.set_close_response("cancel")
+            dialog.connect("response", self._on_close_prompt_response)
+            dialog.present(self)
+            return True
+
+        self._closing = True
+        self.recovery_mgr.stop_clean()
+        if self._feedback_timer:
+            GLib.source_remove(self._feedback_timer)
         self._feedback_timer = 0
         try:
             self.viewport.pymol.stop()
