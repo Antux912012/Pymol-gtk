@@ -99,6 +99,8 @@ class PyMOLGLViewport(Gtk.Widget):
         self.add_controller(rotate)
 
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
+        drop.connect("enter", lambda *_a: (self.add_css_class("card"), Gdk.DragAction.COPY)[-1])
+        drop.connect("leave", lambda *_a: self.remove_css_class("card"))
         drop.connect("drop", self._on_drop)
         self.add_controller(drop)
 

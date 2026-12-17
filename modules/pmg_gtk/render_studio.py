@@ -104,6 +104,11 @@ def _on_png_dialog_done(gui, dialog, result):
 
 
 def _start_async_ray(gui, out_path: str | None):
+    if getattr(gui, "_ray_active", False):
+        gui.show_toast("Ray trace already in progress")
+        return
+    gui._ray_active = True
+
     w = int(gui._render_w.get_value())
     h = int(gui._render_h.get_value())
     dpi = int(gui._render_dpi.get_value())
@@ -119,6 +124,7 @@ def _start_async_ray(gui, out_path: str | None):
 
     def _poll():
         if getattr(gui, "_closing", False):
+            gui._ray_active = False
             return False
         prog = gui.cmd.get_progress()
         if prog >= 0.0:
@@ -127,10 +133,12 @@ def _start_async_ray(gui, out_path: str | None):
             if prog > 0.05:
                 eta = elapsed * (1.0 - prog) / prog
                 eta_str = f" · ETA {eta:.0f}s"
+            gui.progress_bar.set_fraction(max(0.0, min(1.0, prog)))
             gui.progress_bar.set_text(f"Ray {int(prog * 100)}%{eta_str}")
             gui.progress_bar.set_show_text(True)
             return True
 
+        gui._ray_active = False
         gui.progress_bar.set_show_text(False)
         if out_path:
             gui.cmd.png(out_path, width=0, height=0, dpi=dpi, ray=0, quiet=1)

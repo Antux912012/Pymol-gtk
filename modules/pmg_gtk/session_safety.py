@@ -38,45 +38,31 @@ class SessionHistoryManager:
         self._redo_stack.clear()
         self._sync_buttons()
 
-    def undo(self):
-        if not self._undo_stack:
-            self.gui.show_toast("Nothing to undo")
+    def _step(self, src, dst, verb: str) -> bool:
+        if not src:
+            self.gui.show_toast(f"Nothing to {verb.lower()}")
             return False
-        label, prev_snap = self._undo_stack.pop()
+        label, snap = src.pop()
         self._restoring = True
         try:
             curr_snap = self.gui.cmd.get_session(names="", partial=0, quiet=1)
-            self._redo_stack.append((label, curr_snap))
-            self.gui.cmd.set_session(prev_snap, partial=0, quiet=1)
+            dst.append((label, curr_snap))
+            self.gui.cmd.set_session(snap, partial=0, quiet=1)
             self.gui.viewport.queue_draw()
-            self.gui.show_toast(f"Undid {label}" if label else "Undid last action")
+            self.gui.show_toast(f"{verb} {label}".strip())
             return True
         except Exception as exc:
-            self.gui.show_toast(f"Undo failed: {exc}")
+            self.gui.show_toast(f"{verb} failed: {exc}")
             return False
         finally:
             self._restoring = False
             self._sync_buttons()
 
+    def undo(self):
+        return self._step(self._undo_stack, self._redo_stack, "Undid")
+
     def redo(self):
-        if not self._redo_stack:
-            self.gui.show_toast("Nothing to redo")
-            return False
-        label, next_snap = self._redo_stack.pop()
-        self._restoring = True
-        try:
-            curr_snap = self.gui.cmd.get_session(names="", partial=0, quiet=1)
-            self._undo_stack.append((label, curr_snap))
-            self.gui.cmd.set_session(next_snap, partial=0, quiet=1)
-            self.gui.viewport.queue_draw()
-            self.gui.show_toast(f"Redid {label}" if label else "Redid action")
-            return True
-        except Exception as exc:
-            self.gui.show_toast(f"Redo failed: {exc}")
-            return False
-        finally:
-            self._restoring = False
-            self._sync_buttons()
+        return self._step(self._redo_stack, self._undo_stack, "Redid")
 
     def _sync_buttons(self):
         btn_u = getattr(self.gui, "btn_undo", None)

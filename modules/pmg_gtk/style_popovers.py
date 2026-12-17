@@ -15,7 +15,6 @@ OKABE_ITO_RGB = (
 
 
 def _apply_okabe_ito_chains(gui, target: str):
-    gui.push_undo_checkpoint("Okabe-Ito color")
     for cname, rgb in OKABE_ITO_RGB:
         gui.cmd.set_color(cname, rgb)
     chains = gui.cmd.get_chains(target) or []
@@ -34,7 +33,6 @@ def _apply_okabe_ito_chains(gui, target: str):
 
 
 def _apply_alphafold_plddt(gui, target: str):
-    gui.push_undo_checkpoint("AlphaFold pLDDT color")
     palette = (
         ("af_vhigh", [0.000, 0.325, 0.839], "b > 90"),
         ("af_conf", [0.396, 0.796, 0.953], "b > 70 and b <= 90"),
@@ -124,10 +122,9 @@ def _enable_modern_lighting(gui):
     except Exception:
         pass
     gui.cmd.set("ambient_occlusion_mode", 1)
-    gui.cmd.set("antialias_shader", 2)
-    gui.record_pml("set ambient_occlusion_mode, 1; set antialias_shader, 2")
+    gui.record_pml("set ambient_occlusion_mode, 1")
     gui.viewport.queue_draw()
-    gui.show_toast("Real-time Ambient Occlusion & FXAA enabled")
+    gui.show_toast("Real-time Ambient Occlusion enabled")
 
 
 def _set_bg(gui, bg: str):

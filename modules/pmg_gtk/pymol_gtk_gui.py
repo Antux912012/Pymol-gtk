@@ -32,6 +32,7 @@ from .properties_dialog import show_properties_dialog
 from .pymol_gl_viewport import PyMOLGLViewport
 from .render_studio import build_render_popover
 from .scene_bin_gui import SceneBinWidget, show_scene_panel_dialog
+from .sequence_strip import SequenceStrip
 from .session_safety import CrashRecoveryManager, SessionHistoryManager
 from .shortcut_menu_gui import show_shortcut_menu_dialog
 from .style_popovers import build_binding_site_popover, build_style_popover
@@ -175,6 +176,14 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         btn_palette.connect("clicked", lambda _b: self.show_command_palette())
         header.pack_end(btn_palette)
 
+        self.btn_seq_toggle = Gtk.ToggleButton(
+            icon_name="format-justify-left-symbolic",
+            tooltip_text="Toggle Sequence Viewer Strip (F7)",
+            active=False,
+        )
+        self.btn_seq_toggle.connect("toggled", self._on_toggle_seq_strip)
+        header.pack_end(self.btn_seq_toggle)
+
         self.btn_cmd_toggle = Gtk.ToggleButton(
             icon_name="utilities-terminal-symbolic",
             tooltip_text="Toggle Command & Output Drawer (F9)",
@@ -247,6 +256,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.comparison_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
         self.comparison_revealer.set_child(self._build_comparison_bar())
         workspace_box.append(self.comparison_revealer)
+
+        self.seq_revealer = Gtk.Revealer()
+        self.seq_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
+        self.sequence_strip = SequenceStrip(self)
+        self.seq_revealer.set_child(self.sequence_strip)
+        workspace_box.append(self.seq_revealer)
 
         # Main vertical paned: 3D Workspace + Command Drawer
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
@@ -621,6 +636,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "reinitialize": lambda *_: self._run_cmd("reinitialize"),
             "toggle_drawer": lambda *_: self.btn_drawer_toggle.set_active(not self.btn_drawer_toggle.get_active()),
             "toggle_cmd": lambda *_: self.btn_cmd_toggle.set_active(not self.btn_cmd_toggle.get_active()),
+            "toggle_seq": lambda *_: self.btn_seq_toggle.set_active(not self.btn_seq_toggle.get_active()),
             "focus_cli": lambda *_: self._focus_cli(),
             "command_palette": lambda *_: self.show_command_palette(),
             "command_reference": lambda *_: self.show_command_reference(),
@@ -646,6 +662,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "win.save": ["<Control>s"],
             "win.toggle_drawer": ["F8", "<Control>b"],
             "win.toggle_cmd": ["F9", "<Control>grave"],
+            "win.toggle_seq": ["F7"],
             "win.focus_cli": ["<Control>l", "slash"],
             "win.command_palette": ["<Control>k"],
             "win.command_reference": ["F1"],
@@ -726,6 +743,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
     def _on_toggle_cmd_drawer(self, btn):
         self.cmd_drawer.set_visible(btn.get_active())
+
+    def _on_toggle_seq_strip(self, btn):
+        active = btn.get_active()
+        if active:
+            self.sequence_strip.refresh_chains(force=True)
+        self.seq_revealer.set_reveal_child(active)
 
     def _run_cmd(self, command: str):
         self.push_undo_checkpoint(command.split()[0] if command.strip() else "cmd")

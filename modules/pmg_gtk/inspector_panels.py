@@ -65,10 +65,9 @@ class WizardPanel(Gtk.Box):
         try:
             prompt = wiz.get_prompt() or []
             panel = wiz.get_panel() or []
+            sig = (wiz.__class__.__name__, tuple(prompt), repr(panel))
         except Exception:
             return
-
-        sig = (wiz.__class__.__name__, tuple(prompt), tuple(tuple(x) for x in panel))
         if sig == self._last_signature and not force:
             return
         self._last_signature = sig
