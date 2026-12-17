@@ -84,6 +84,7 @@ parts:
       - python3-numpy
       - python3-gi
       - python3-gi-cairo
+      - librsvg2-common
       - libepoxy0
       - libglew2.2
       - libfreetype6

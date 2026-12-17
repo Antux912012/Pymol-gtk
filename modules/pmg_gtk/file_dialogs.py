@@ -304,9 +304,11 @@ def file_fetch_pdb(parent):
     combo_type = Adw.ComboRow(title="Format", model=Gtk.StringList.new(types))
     entry_chain = Adw.EntryRow(title="Chain Filter (optional, e.g. A)")
     entry_assembly = Adw.EntryRow(title="Biological Assembly (optional, e.g. 1)")
+    sw_2fofc = Adw.SwitchRow(title="Also fetch 2Fo-Fc map", active=False)
+    sw_fofc = Adw.SwitchRow(title="Also fetch Fo-Fc map", active=False)
     sw_async = Adw.SwitchRow(title="Download in background (async)", active=True)
 
-    for row in (entry_code, entry_name, combo_type, entry_chain, entry_assembly, sw_async):
+    for row in (entry_code, entry_name, combo_type, entry_chain, entry_assembly, sw_2fofc, sw_fofc, sw_async):
         grp.add(row)
     box.append(grp)
 
@@ -319,14 +321,16 @@ def file_fetch_pdb(parent):
         chain = entry_chain.get_text().strip()
         assembly = entry_assembly.get_text().strip()
         async_val = 1 if sw_async.get_active() else 0
+        also_2fofc = sw_2fofc.get_active()
+        also_fofc = sw_fofc.get_active()
         dlg.close()
-        if chain:
-            parent.cmd.set("fetch_path", parent.cmd.get("fetch_path"))
-            code_arg = f"{code}{chain}" if len(code) == 4 and len(chain) == 1 else code
-        else:
-            code_arg = code
+        code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 else code
         extra = f", assembly={assembly}" if assembly else ""
         parent._run_cmd(f"fetch {code_arg}, {name}, type={ftype}{extra}, async={async_val}")
+        if also_2fofc:
+            parent._run_cmd(f"fetch {code}, {name}_2fofc, type=2fofc, async={async_val}")
+        if also_fofc:
+            parent._run_cmd(f"fetch {code}, {name}_fofc, type=fofc, async={async_val}")
         parent.window_title.set_title(code.upper())
         parent.show_toast(f"Fetching {code.upper()}…")
 

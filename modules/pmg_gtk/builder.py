@@ -12,15 +12,15 @@ from pymol import editor
 
 
 class BuilderPanel(Gtk.Box):
-    """Embeddable 3-tab molecular builder panel using pymol.editor & cmd."""
+    """Embeddable 3-tab molecular builder panel with 1-to-1 PyMOL cmd parity."""
 
     def __init__(self, cmd, on_refresh_viewport=None):
-        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.cmd = cmd
         self._on_refresh = on_refresh_viewport
         self.set_margin_start(8)
         self.set_margin_end(8)
-        self.set_margin_top(8)
+        self.set_margin_top(6)
         self.set_margin_bottom(8)
 
         stack = Adw.ViewStack()
@@ -32,23 +32,41 @@ class BuilderPanel(Gtk.Box):
         stack.add_titled_with_icon(self._build_nucleic_page(), "nuc", "Nucleic", "view-grid-symbolic")
         self.append(stack)
 
-        # Shared Sculpting & Clean footer
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        btn_clean = Gtk.Button(label="Clean", tooltip_text="Energy-minimize picked/active selection")
-        btn_clean.add_css_class("suggested-action")
-        btn_clean.set_hexpand(True)
-        btn_clean.connect("clicked", lambda _b: self._run(lambda: self.cmd.clean("pk1")))
+        # Hydrogen, Stereochemistry & Sculpting toolbar
+        h_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        for lbl, tip, fn in [
+            ("Fix H", "Fill open valences with hydrogens", lambda: self.cmd.h_fill()),
+            ("Add H", "Add hydrogens to pk1", lambda: self.cmd.h_add("pk1")),
+            ("Invert", "Invert stereocenter at pk1", lambda: self.cmd.invert()),
+            ("Clear", "Delete all objects", lambda: self.cmd.delete("all")),
+        ]:
+            b = Gtk.Button(label=lbl, tooltip_text=tip)
+            b.set_hexpand(True)
+            b.connect("clicked", lambda _b, f=fn: self._run(f))
+            h_row.append(b)
+        self.append(h_row)
 
+        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         btn_sculpt = Gtk.ToggleButton(label="Sculpt", tooltip_text="Toggle interactive molecular sculpting")
+        btn_sculpt.add_css_class("suggested-action")
+        btn_sculpt.set_hexpand(True)
         btn_sculpt.connect("toggled", self._on_sculpt_toggled)
+
+        btn_bumps = Gtk.ToggleButton(label="Bumps", tooltip_text="Show VdW clash bumps")
+        btn_bumps.connect(
+            "toggled",
+            lambda b: self._run(lambda: self.cmd.set("sculpt_vdw_vis_mode", 1 if b.get_active() else 0)),
+        )
+
+        btn_clean = Gtk.Button(label="Clean", tooltip_text="Energy-minimize (Incentive PyMOL)")
+        btn_clean.connect("clicked", lambda _b: self._run(lambda: self.cmd.clean("pk1")))
 
         btn_del = Gtk.Button(icon_name="edit-delete-symbolic", tooltip_text="Delete picked atom")
         btn_del.add_css_class("destructive-action")
         btn_del.connect("clicked", lambda _b: self._run(lambda: self.cmd.remove_picked()))
 
-        footer.append(btn_clean)
-        footer.append(btn_sculpt)
-        footer.append(btn_del)
+        for w in (btn_sculpt, btn_bumps, btn_clean, btn_del):
+            footer.append(w)
         self.append(footer)
 
     def _run(self, fn):
@@ -57,7 +75,7 @@ class BuilderPanel(Gtk.Box):
         except pymol.IncentiveOnlyException:
             root = self.get_root()
             if hasattr(root, "show_toast"):
-                root.show_toast("Requires Incentive PyMOL (use Sculpt for open-source minimization)")
+                root.show_toast("Clean requires Incentive PyMOL (use Sculpt for open-source minimization)")
         except Exception as exc:
             root = self.get_root()
             if hasattr(root, "show_toast"):
@@ -71,14 +89,16 @@ class BuilderPanel(Gtk.Box):
         else:
             self._run(lambda: self.cmd.sculpt_deactivate("all"))
 
-    def _make_flow_grid(self, items, on_click):
+    def _make_flow_grid(self, items, on_click, cols=4):
         scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         flow = Gtk.FlowBox(
             valign=Gtk.Align.START,
-            max_children_per_line=4,
+            min_children_per_line=cols,
+            max_children_per_line=cols,
+            homogeneous=True,
             selection_mode=Gtk.SelectionMode.NONE,
-            row_spacing=6,
-            column_spacing=6,
+            row_spacing=4,
+            column_spacing=4,
         )
         for label, payload in items:
             btn = Gtk.Button(label=label)
@@ -87,30 +107,40 @@ class BuilderPanel(Gtk.Box):
         scrolled.set_child(flow)
         return scrolled
 
+    def _set_bond_order(self, order: int):
+        def _do():
+            self.cmd.unbond("pk1", "pk2")
+            self.cmd.bond("pk1", "pk2", order=order)
+            self.cmd.h_fill()
+        self._run(_do)
+
     def _build_chemical_page(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         elements = [
             ("C", "C"), ("N", "N"), ("O", "O"), ("S", "S"),
             ("P", "P"), ("F", "F"), ("Cl", "Cl"), ("Br", "Br"),
-            ("H", "H"), ("Benzene", "benzene"), ("Cyclohexane", "cyclohexane"), ("Cyclopentane", "cyclopentane"),
+            ("I", "I"), ("H", "H"), ("-CF3", "trifluoromethyl"), ("-OMe", "methoxy"),
+            ("Benz", "benzene"), ("Cy6", "cyclohexane"), ("Cy5", "cyclopentane"), ("Cy3", "cyclopropane"),
+            ("Cy4", "cyclobutane"), ("Cy7", "cycloheptane"), ("Aro5", "cyclopentadiene"), ("Ind", "indane"),
         ]
 
         def _attach(frag):
-            if frag in ("C", "N", "O", "S", "P", "F", "Cl", "Br", "H"):
+            if frag in ("C", "N", "O", "S", "P", "F", "Cl", "Br", "I", "H"):
                 self._run(lambda: self.cmd.replace(frag, 1, 1))
             else:
                 self._run(lambda: editor.attach_fragment("pk1", frag, 1, 0))
 
-        box.append(self._make_flow_grid(elements, _attach))
+        box.append(self._make_flow_grid(elements, _attach, cols=4))
 
-        # Bond-order & formal charge controls (medicinal chemistry parity)
         chem_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
         for lbl, val in [("1x", 1), ("2x", 2), ("3x", 3), ("Ar", 4)]:
             b = Gtk.Button(label=lbl, tooltip_text=f"Set bond order ({lbl})")
-            b.connect("clicked", lambda _b, v=val: self._run(lambda: self.cmd.valence(v, "pk1", "pk2")))
+            b.set_hexpand(True)
+            b.connect("clicked", lambda _b, v=val: self._set_bond_order(v))
             chem_row.append(b)
         for lbl, chg in [("+1", 1), ("0", 0), ("-1", -1)]:
             b = Gtk.Button(label=lbl, tooltip_text=f"Set formal charge ({lbl})")
+            b.set_hexpand(True)
             b.connect(
                 "clicked",
                 lambda _b, c=chg: self._run(lambda: (self.cmd.alter("pk1", f"formal_charge={c}"), self.cmd.h_fill())),
@@ -120,15 +150,12 @@ class BuilderPanel(Gtk.Box):
         return box
 
     def _build_protein_page(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self._ss_mode = 1  # 1=alpha helix, 2=antiparallel beta, 3=parallel beta
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self._ss_mode = 1
 
-        ss_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         combo_ss = Gtk.DropDown.new_from_strings(["Alpha Helix", "Beta Sheet (Anti)", "Beta Sheet (Parallel)"])
-        combo_ss.set_hexpand(True)
         combo_ss.connect("notify::selected", lambda d, _p: setattr(self, "_ss_mode", d.get_selected() + 1))
-        ss_box.append(combo_ss)
-        box.append(ss_box)
+        box.append(combo_ss)
 
         aas = [
             ("Ala", "ala"), ("Arg", "arg"), ("Asn", "asn"), ("Asp", "asp"),
@@ -136,16 +163,33 @@ class BuilderPanel(Gtk.Box):
             ("His", "his"), ("Ile", "ile"), ("Leu", "leu"), ("Lys", "lys"),
             ("Met", "met"), ("Phe", "phe"), ("Pro", "pro"), ("Ser", "ser"),
             ("Thr", "thr"), ("Trp", "trp"), ("Tyr", "tyr"), ("Val", "val"),
+            ("Ace", "ace"), ("NMe", "nme"), ("NHH", "nhh"),
         ]
 
         def _attach_aa(aa):
             self._run(lambda: editor.attach_amino_acid("pk1", aa, ss=self._ss_mode))
 
-        box.append(self._make_flow_grid(aas, _attach_aa))
+        box.append(self._make_flow_grid(aas, _attach_aa, cols=4))
         return box
 
     def _build_nucleic_page(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self._nuc_form = "B"
+        self._nuc_dbl = 0
+
+        opt_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        dd_form = Gtk.DropDown.new_from_strings(["B-Form", "A-Form"])
+        dd_form.set_hexpand(True)
+        dd_form.connect("notify::selected", lambda d, _p: setattr(self, "_nuc_form", "B" if d.get_selected() == 0 else "A"))
+
+        dd_helix = Gtk.DropDown.new_from_strings(["Single Helix", "Double Helix"])
+        dd_helix.set_hexpand(True)
+        dd_helix.connect("notify::selected", lambda d, _p: setattr(self, "_nuc_dbl", d.get_selected()))
+
+        opt_row.append(dd_form)
+        opt_row.append(dd_helix)
+        box.append(opt_row)
+
         nucs = [
             ("dA", "adenine"), ("dC", "cytosine"), ("dG", "guanine"), ("dT", "thymine"),
             ("rA", "r_adenine"), ("rC", "r_cytosine"), ("rG", "r_guanine"), ("rU", "r_uracil"),
@@ -153,7 +197,10 @@ class BuilderPanel(Gtk.Box):
         box.append(
             self._make_flow_grid(
                 nucs,
-                lambda base: self._run(lambda: editor.attach_fragment("pk1", base, 1, 0)),
+                lambda base: self._run(
+                    lambda: editor.attach_nuc_acid("pk1", base, form=self._nuc_form, dbl_helix=self._nuc_dbl)
+                ),
+                cols=4,
             )
         )
         return box

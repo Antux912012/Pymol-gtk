@@ -119,7 +119,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         header.pack_start(btn_fetch)
 
         btn_save = Gtk.Button(icon_name="document-save-symbolic", tooltip_text="Save Session (Ctrl+S)")
-        btn_save.connect("clicked", lambda _b: self.session_save_as())
+        btn_save.connect("clicked", lambda _b: self.session_save())
         header.pack_start(btn_save)
 
         undo_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
@@ -210,7 +210,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         stack.add_titled_with_icon(self.builder_panel, "builder", "Builder", "applications-science-symbolic")
         stack.add_titled_with_icon(self.scene_panel, "scenes", "Scenes", "view-grid-symbolic")
         stack.add_titled_with_icon(self.volume_panel, "volume", "Volume", "view-paged-symbolic")
-        stack.add_titled_with_icon(self.settings_panel, "props", "Settings", "emblem-system-symbolic")
+        stack.add_titled_with_icon(self.settings_panel, "props", "Settings", "preferences-system-symbolic")
 
         box.append(stack)
         return box
@@ -255,6 +255,46 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.set_margin_bottom(8)
         box.set_size_request(-1, 130)
 
+        # Quick Action Toolbar (1-to-1 External GUI parity: Camera, Selection, Movie Transport)
+        qa_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vscrollbar_policy=Gtk.PolicyType.NEVER)
+        qa_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+
+        cam_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        cam_grp.add_css_class("linked")
+        for lbl, tip, cb in [
+            ("Reset", "Reset camera", lambda: self._run_cmd("reset")),
+            ("Zoom", "Zoom all (animated)", lambda: self._run_cmd("zoom animate=1.0")),
+            ("Orient", "Orient view (animated)", lambda: self._run_cmd("orient animate=1.0")),
+            ("Unpick", "Clear picked atoms", lambda: self._run_cmd("unpick")),
+            ("Deselect", "Clear active selection", lambda: self._run_cmd("deselect")),
+            ("Rock", "Toggle camera rock", lambda: self._run_cmd("rock")),
+            ("Get View", "Print & copy get_view()", self._get_view_cmd),
+            ("Rebuild", "Rebuild geometry", lambda: self._run_cmd("rebuild")),
+        ]:
+            b = Gtk.Button(label=lbl, tooltip_text=tip)
+            b.connect("clicked", lambda _b, fn=cb: fn())
+            cam_grp.append(b)
+        qa_bar.append(cam_grp)
+
+        mov_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        mov_grp.add_css_class("linked")
+        for lbl, tip, cmd_s in [
+            ("|<", "Rewind movie", "rewind"),
+            ("<", "Previous frame", "backward"),
+            ("Stop", "Stop movie", "mstop"),
+            ("Play", "Play movie", "mplay"),
+            (">", "Next frame", "forward"),
+            (">|", "Last frame", "ending"),
+            ("MClear", "Clear movie cache", "mclear"),
+        ]:
+            b = Gtk.Button(label=lbl, tooltip_text=tip)
+            b.connect("clicked", lambda _b, s=cmd_s: self._run_cmd(s))
+            mov_grp.append(b)
+        qa_bar.append(mov_grp)
+
+        qa_scroll.set_child(qa_bar)
+        box.append(qa_scroll)
+
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
         scrolled.set_min_content_height(70)
@@ -292,6 +332,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.append(cli_row)
         return box
 
+    def _get_view_cmd(self):
+        try:
+            self.cmd.get_view(2, quiet=0)
+            v = self.cmd.get_view(3)
+            Gdk.Display.get_default().get_clipboard().set(v)
+            self.show_toast("View copied to clipboard")
+        except Exception as exc:
+            self.show_toast(f"Get View error: {exc}")
+
     def _build_render_popover(self) -> Gtk.Popover:
         pop = Gtk.Popover()
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
@@ -299,7 +348,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.set_margin_end(12)
         box.set_margin_top(12)
         box.set_margin_bottom(12)
-        box.set_size_request(280, -1)
+        box.set_size_request(300, -1)
 
         title = Gtk.Label(label="Render & Ray Studio", xalign=0)
         title.add_css_class("heading")
@@ -307,10 +356,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         grid = Gtk.Grid(column_spacing=10, row_spacing=8)
         self.spin_w = Gtk.SpinButton.new_with_range(160, 8192, 10)
-        self.spin_w.set_value(1920)
+        self.spin_w.set_value(1280)
         self.spin_w.add_css_class("numeric")
         self.spin_h = Gtk.SpinButton.new_with_range(120, 8192, 10)
-        self.spin_h.set_value(1080)
+        self.spin_h.set_value(800)
         self.spin_h.add_css_class("numeric")
         self.spin_dpi = Gtk.SpinButton.new_with_range(72, 1200, 10)
         self.spin_dpi.set_value(300)
@@ -327,6 +376,38 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         grid.attach(self.sw_opaque, 1, 3, 1, 1)
         box.append(grid)
 
+        def _sync_viewport(_btn=None):
+            try:
+                vw, vh = self.cmd.get_viewport()
+                self.spin_w.set_value(vw)
+                self.spin_h.set_value(vh)
+                self.spin_dpi.set_value(float(self.cmd.get("image_dots_per_inch") or 300))
+            except Exception:
+                pass
+
+        btn_row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        btn_vp = Gtk.Button(label="Current Size")
+        btn_vp.connect("clicked", _sync_viewport)
+        btn_draw = Gtk.Button(label="Draw (fast)")
+        btn_draw.connect(
+            "clicked",
+            lambda _b: (
+                self.cmd.set("opaque_background", 0 if self.sw_opaque.get_active() else 1),
+                self._run_cmd(f"draw {int(self.spin_w.get_value())}, {int(self.spin_h.get_value())}"),
+            ),
+        )
+        btn_ray_only = Gtk.Button(label="Ray")
+        btn_ray_only.connect(
+            "clicked",
+            lambda _b: (
+                self.cmd.set("opaque_background", 0 if self.sw_opaque.get_active() else 1),
+                self._run_cmd(f"ray {int(self.spin_w.get_value())}, {int(self.spin_h.get_value())}, async=1"),
+            ),
+        )
+        for b in (btn_vp, btn_draw, btn_ray_only):
+            btn_row1.append(b)
+        box.append(btn_row1)
+
         actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         btn_copy = Gtk.Button(label="Copy")
         btn_copy.connect("clicked", lambda _b: (pop.popdown(), self._copy_image()))
@@ -338,6 +419,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         actions.append(btn_ray)
         box.append(actions)
 
+        pop.connect("show", lambda _p: _sync_viewport())
         pop.set_child(box)
         return pop
 
@@ -487,11 +569,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                 self.cli_entry.set_text(st)
                 self.cli_entry.set_position(-1)
             return True
-        if keyval == Gdk.KEY_Up and self.history:
-            self._history_idx = min(self._history_idx + 1, len(self.history) - 1)
-            self.cli_entry.set_text(self.history[self._history_idx])
-            self.cli_entry.set_position(-1)
-            return True
+        if keyval == Gdk.KEY_Up:
+            if state & Gdk.ModifierType.CONTROL_MASK:
+                self.back_search()
+                return True
+            if self.history:
+                self._history_idx = min(self._history_idx + 1, len(self.history) - 1)
+                self.cli_entry.set_text(self.history[self._history_idx])
+                self.cli_entry.set_position(-1)
+                return True
         if keyval == Gdk.KEY_Down:
             if self._history_idx > 0:
                 self._history_idx -= 1
@@ -670,22 +756,65 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.scene_panel_dialog()
 
     def edit_colors_dialog(self):
-        dlg = Gtk.ColorDialog(title="Background Color")
-        dlg.choose_rgba(
-            self,
-            None,
-            None,
-            lambda d, r: self._on_bg_color_chosen(d, r),
-        )
+        dlg = Adw.Dialog(title="Edit Named Colors", content_width=440, content_height=460)
+        tv = Adw.ToolbarView()
+        tv.add_top_bar(Adw.HeaderBar())
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.set_margin_start(14)
+        box.set_margin_end(14)
+        box.set_margin_top(10)
+        box.set_margin_bottom(14)
+        search = Gtk.SearchEntry(placeholder_text="Filter color names (e.g. red, marine, carbon)…")
+        box.append(search)
+        scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        lb = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        lb.add_css_class("boxed-list")
+        scrolled.set_child(lb)
+        box.append(scrolled)
+        tv.set_content(box)
+        dlg.set_child(tv)
 
-    def _on_bg_color_chosen(self, dlg, res):
-        try:
-            rgba = dlg.choose_rgba_finish(res)
-        except Exception:
-            return
-        self.cmd.set_color("_custom_bg", [rgba.red, rgba.green, rgba.blue])
-        self.cmd.bg_color("_custom_bg")
-        self.viewport.queue_draw()
+        color_indices = self.cmd.get_color_indices()
+
+        def _pick_named(cname):
+            rgb = self.cmd.get_color_tuple(cname) or (1.0, 1.0, 1.0)
+            cdlg = Gtk.ColorDialog(title=f"Edit Color: {cname}")
+            rgba = Gdk.RGBA(red=rgb[0], green=rgb[1], blue=rgb[2], alpha=1.0)
+
+            def _done(d, res):
+                try:
+                    c = d.choose_rgba_finish(res)
+                except Exception:
+                    return
+                self.cmd.set_color(cname, [c.red, c.green, c.blue])
+                self.cmd.recolor()
+                self.viewport.queue_draw()
+
+            cdlg.choose_rgba(self, rgba, None, _done)
+
+        def _rebuild(*_a):
+            while True:
+                r = lb.get_row_at_index(0)
+                if r is None:
+                    break
+                lb.remove(r)
+            q = search.get_text().strip().lower()
+            count = 0
+            for cname, _idx in color_indices:
+                if q and q not in cname.lower():
+                    continue
+                row = Adw.ActionRow(title=cname)
+                btn = Gtk.Button(label="Edit…")
+                btn.connect("clicked", lambda _b, n=cname: _pick_named(n))
+                row.add_suffix(btn)
+                lb.append(row)
+                count += 1
+                if count >= 60:
+                    break
+
+        search.connect("search-changed", _rebuild)
+        _rebuild()
+        dlg.present(self)
 
     def properties_dialog(self, object_name=""):
         show_properties_dialog(self, self.cmd, object_name=object_name)
@@ -709,20 +838,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def _log_action(self, mode):
         fdlg = Gtk.FileDialog(title=f"{mode.title()} Log File", initial_name="log.pml")
 
-        def _done(d, res):
+        def _done_save(d, res):
             try:
                 gf = d.save_finish(res)
             except GLib.Error:
                 return
             path = gf.get_path()
             if path:
-                getattr(self.cmd, f"log_{mode}")(path)
-                self.show_toast(f"Log {mode}: {os.path.basename(path)}")
-
-        if mode == "open":
-            fdlg.save(self, None, _done)
-        else:
-            fdlg.open(self, None, lambda d, r: _done_open(d, r))
+                self.cmd.log_open(path)
+                self.show_toast(f"Logging to {os.path.basename(path)}")
 
         def _done_open(d, res):
             try:
@@ -731,8 +855,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                 return
             path = gf.get_path()
             if path:
-                getattr(self.cmd, f"log_{mode}")(path)
+                if mode == "resume":
+                    self.cmd.resume(path)
+                else:
+                    self.cmd.log_open(path, mode="a")
                 self.show_toast(f"Log {mode}: {os.path.basename(path)}")
+
+        if mode == "open":
+            fdlg.save(self, None, _done_save)
+        else:
+            fdlg.open(self, None, _done_open)
 
     def log_open(self):
         self._log_action("open")
@@ -753,7 +885,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                 return
             path = gf.get_path()
             if path:
-                self.load_dialog(path)
+                if path.endswith((".py", ".pym")):
+                    self.cmd.run(path)
+                else:
+                    self.cmd.do(f"@{path}")
+                self.viewport.queue_draw()
 
         fdlg.open(self, None, _done)
 
