@@ -11,11 +11,14 @@ description: |
   Portal file dialogs, and legacy-hardware optimizations for Intel 4th Gen+ and
   equivalent AMD GPUs.
 
+  Licensed under the Open-Source PyMOL License (LICENSE) and BSD-3-Clause
+  (LICENSE.packaging); see usr/share/licenses/pymol-gtk/NOTICE.
   Trademark & Non-Affiliation Notice: Not affiliated with, endorsed by, or
   supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
 adopt-info: pymol-gtk
 grade: stable
 confinement: strict
+license: BSD-3-Clause
 icon: snap/gui/pymol-gtk.png
 contact: https://github.com/Antux912012/Pymol-gtk/issues
 issues: https://github.com/Antux912012/Pymol-gtk/issues
