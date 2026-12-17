@@ -13,6 +13,9 @@
       It pairs an offscreen EGL OpenGL Compatibility Profile viewport with a modern Libadwaita interface (Adw.HeaderBar, collapsible utility drawers, Render &amp; Ray Studio popover, native XDG Portal file dialogs, and a collapsible PyMOL&gt; command drawer) while preserving PyMOL's full OpenGL Internal GUI.
     </p>
     <p>
+      Experimental, non-commercial software provided &quot;AS IS&quot; to the maximum extent permitted by applicable law; not intended for clinical, medical, or diagnostic use. Zero telemetry is collected; Fetch queries connect over HTTPS to external public databases.
+    </p>
+    <p>
       Trademark &amp; Non-Affiliation Notice: This is an independent, unofficial community GTK4/Libadwaita port based on the Open-Source PyMOL source code. It is not affiliated with, endorsed by, or supported by Schrodinger, LLC, and is distinct from Schrodinger's official Incentive PyMOL products. PyMOL is a trademark of Schrodinger, LLC.
     </p>
   </description>

@@ -11,6 +11,9 @@ description: |
   Portal file dialogs, and legacy-hardware optimizations for Intel 4th Gen+ and
   equivalent AMD GPUs.
 
+  Experimental, non-commercial software provided "AS IS" to the maximum extent
+  permitted by applicable law; not intended for clinical, medical, or diagnostic
+  use. Zero telemetry is collected.
   Licensed under the Open-Source PyMOL License (LICENSE) and BSD-3-Clause
   (LICENSE.packaging); see usr/share/licenses/pymol-gtk/NOTICE.
   Trademark & Non-Affiliation Notice: Not affiliated with, endorsed by, or

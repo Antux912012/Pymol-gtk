@@ -298,7 +298,10 @@ def file_fetch_pdb(parent):
     dlg, box, btn_ok = _make_dialog("Fetch Structure", width=460)
     btn_ok.set_label("Fetch")
 
-    grp = Adw.PreferencesGroup(title="Protein Data Bank / EMDB / AlphaFold")
+    grp = Adw.PreferencesGroup(
+        title="Protein Data Bank / EMDB / AlphaFold",
+        description="Connects over HTTPS to external public databases; your IP address and query ID are sent to the selected host.",
+    )
     entry_code = Adw.EntryRow(title="Structure ID (e.g. 1UBQ, AF-P62987-F1)")
     entry_name = Adw.EntryRow(title="Object Name (optional)")
     types = ["pdb", "cif", "mmtf", "2fofc", "fofc", "emd", "cid", "sid"]

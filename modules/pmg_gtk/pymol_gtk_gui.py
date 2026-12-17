@@ -250,7 +250,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         btn_open.add_css_class("pill")
         btn_open.connect("clicked", lambda _b: self.file_open())
 
-        btn_demo = Gtk.Button(label="Run Demo (1UBQ)")
+        btn_demo = Gtk.Button(
+            label="Run Demo (1UBQ)",
+            tooltip_text="Fetch 1UBQ online over HTTPS from RCSB PDB and render cartoon",
+        )
         btn_demo.add_css_class("pill")
         btn_demo.connect("clicked", lambda _b: self._run_cmd("fetch 1ubq, async=0; as cartoon; util.cbc"))
 
