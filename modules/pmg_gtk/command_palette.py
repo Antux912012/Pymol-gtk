@@ -89,23 +89,53 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         q = search.get_text().strip()
         ql = q.lower()
 
+        def _bg_fetch(fn, target_name):
+            import threading
+            from gi.repository import GLib
+            def _done(err=None):
+                n = 0
+                try:
+                    n = cmd.count_atoms(target_name)
+                except Exception:
+                    pass
+                if n > 0:
+                    try:
+                        cmd.zoom(target_name, animate=0.4)
+                    except Exception:
+                        pass
+                    parent_win.show_toast(f"Loaded {target_name} ({n:,} atoms)")
+                elif err:
+                    parent_win.show_toast(f"Fetch failed: {err}")
+                parent_win._refresh_header_telemetry(force=True)
+                parent_win.viewport.queue_draw()
+                return False
+            def _run():
+                err = None
+                try:
+                    fn()
+                except Exception as exc:
+                    err = str(exc)
+                GLib.idle_add(_done, err)
+            parent_win.show_toast(f"Fetching {target_name}…")
+            threading.Thread(target=_run, daemon=True).start()
+
         # Smart PDB / AlphaFold quick fetch
         if _PDB_RE.match(q):
             row = Adw.ActionRow(title=f"Fetch PDB: {q.upper()}", subtitle=f"fetch {q}, async=1")
             btn = Gtk.Button(label="Fetch")
             btn.add_css_class("suggested-action")
-            btn.connect("clicked", lambda _b, code=q: (dlg.close(), cmd.fetch(code, async_=1)))
+            btn.connect("clicked", lambda _b, code=q: (dlg.close(), _bg_fetch(lambda: cmd.fetch(code, code.upper(), async_=0), code.upper())))
             row.add_suffix(btn)
-            row._on_enter = lambda code=q: (dlg.close(), cmd.fetch(code, async_=1))
+            row._on_enter = lambda code=q: (dlg.close(), _bg_fetch(lambda: cmd.fetch(code, code.upper(), async_=0), code.upper()))
             listbox.append(row)
         elif _AF_RE.match(q):
             af_url = f"https://alphafold.ebi.ac.uk/files/{q.upper()}-model_v4.cif"
             row = Adw.ActionRow(title=f"Fetch AlphaFold: {q.upper()}", subtitle=af_url)
             btn = Gtk.Button(label="Fetch")
             btn.add_css_class("suggested-action")
-            btn.connect("clicked", lambda _b, u=af_url, n=q.upper(): (dlg.close(), cmd.load(u, n, async_=1)))
+            btn.connect("clicked", lambda _b, u=af_url, n=q.upper(): (dlg.close(), _bg_fetch(lambda: cmd.load(u, n, async_=0), n)))
             row.add_suffix(btn)
-            row._on_enter = lambda u=af_url, n=q.upper(): (dlg.close(), cmd.load(u, n, async_=1))
+            row._on_enter = lambda u=af_url, n=q.upper(): (dlg.close(), _bg_fetch(lambda: cmd.load(u, n, async_=0), n))
             listbox.append(row)
 
         matched = [

@@ -92,6 +92,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         self._load_css()
         self._build_ui()
+        try:
+            fetch_cache = os.path.join(GLib.get_user_cache_dir(), "pymol-gtk", "fetch")
+            os.makedirs(fetch_cache, exist_ok=True)
+            self.cmd.set("fetch_path", fetch_cache)
+        except OSError:
+            pass
         self._setup_actions()
         self._build_full_menubar()
         self._wire_pymol_hooks()
@@ -854,6 +860,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                     if n_sel > 0:
                         subtitle += f" · {n_sel:,} selected"
                 self.window_title.set_subtitle(subtitle)
+                if getattr(self, "seq_revealer", None) is not None and self.seq_revealer.get_reveal_child():
+                    self.sequence_strip.refresh_chains(force=True)
+                self.viewport.queue_draw()
         except Exception as exc:
             print(f"Plugin initialization warning: {exc}")
 

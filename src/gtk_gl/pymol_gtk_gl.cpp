@@ -284,7 +284,7 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
     }
   }
 
-  glFlush();
+  glFinish();
 
   if (self->egl_image == EGL_NO_IMAGE_KHR) {
     self->egl_image = eglCreateImageKHR(

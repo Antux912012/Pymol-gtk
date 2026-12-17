@@ -334,23 +334,53 @@ def file_fetch_pdb(parent):
         also_fofc = sw_fofc.get_active()
         dlg.close()
 
-        if code.upper().startswith("AF-"):
-            url = f"https://alphafold.ebi.ac.uk/files/{code.upper()}-model_v4.cif"
-            parent.cmd.load(url, name, async_=async_val)
-        else:
-            code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 and chain.isalnum() else code
-            kwargs = {"type": ftype, "async_": async_val}
-            if assembly_val > 0:
-                kwargs["assembly"] = assembly_val
-            parent.cmd.fetch(code_arg, name, **kwargs)
-            if also_2fofc:
-                parent.cmd.fetch(code, f"{name}_2fofc", type="2fofc", async_=async_val)
-            if also_fofc:
-                parent.cmd.fetch(code, f"{name}_fofc", type="fofc", async_=async_val)
+        def _finish_ui(err_msg=None):
+            n_atoms = 0
+            try:
+                n_atoms = parent.cmd.count_atoms(name)
+            except Exception:
+                n_atoms = 0
+            if n_atoms > 0:
+                try:
+                    parent.cmd.zoom(name, animate=0.4)
+                except Exception:
+                    pass
+                parent.show_toast(f"Loaded {name} ({n_atoms:,} atoms)")
+            elif err_msg:
+                parent.show_toast(f"Fetch failed: {err_msg}")
+            else:
+                parent.show_toast(f"Could not load {code.upper()}")
+            parent._refresh_header_telemetry(force=True)
+            parent.viewport.queue_draw()
+            return False
+
+        def _worker():
+            err = None
+            try:
+                if code.upper().startswith("AF-"):
+                    url = f"https://alphafold.ebi.ac.uk/files/{code.upper()}-model_v4.cif"
+                    parent.cmd.load(url, name, async_=0)
+                else:
+                    code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 and chain.isalnum() else code
+                    kwargs = {"type": ftype, "async_": 0}
+                    if assembly_val > 0:
+                        kwargs["assembly"] = assembly_val
+                    parent.cmd.fetch(code_arg, name, **kwargs)
+                    if also_2fofc:
+                        parent.cmd.fetch(code, f"{name}_2fofc", type="2fofc", async_=0)
+                    if also_fofc:
+                        parent.cmd.fetch(code, f"{name}_fofc", type="fofc", async_=0)
+            except Exception as exc:
+                err = str(exc)
+            GLib.idle_add(_finish_ui, err)
+
         parent.window_title.set_title(code.upper())
         parent.show_toast(f"Fetching {code.upper()}…")
-        parent._refresh_header_telemetry(force=True)
-        parent.viewport.queue_draw()
+        if async_val:
+            import threading
+            threading.Thread(target=_worker, daemon=True).start()
+        else:
+            _worker()
 
     entry_code.connect("entry-activated", _run)
     btn_ok.connect("clicked", _run)
