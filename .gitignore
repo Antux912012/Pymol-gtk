@@ -3,3 +3,12 @@
 generated
 build
 .vscode
+*.snap
+parts/
+prime/
+stage/
+.podman-install/
+repo/
+flatpak_app/
+.flatpak-builder/
+*.egg-info/

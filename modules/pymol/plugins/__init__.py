@@ -28,10 +28,14 @@ autoload = {}
 plugins = {}
 
 HAVE_QT = False
+HAVE_GTK = False
 
 # exception types
 
 class QtNotAvailableError(Exception):
+    pass
+
+class GtkNotAvailableError(Exception):
     pass
 
 # plugins from PYMOL_DATA
@@ -96,6 +100,16 @@ def set_pref_changed():
     if pref_get('instantsave', True):
         verbose = pref_get('verbose', False)
         pref_save(quiet=not verbose)
+
+
+def addmenuitemgtk(label, command=None, menuName='Plugin'):
+    '''
+    Adds plugin menu item to main 'Plugin' menu for GTK4 plugins.
+    '''
+    if not HAVE_GTK:
+        raise GtkNotAvailableError()
+
+    addmenuitem(label, command, menuName)
 
 
 def addmenuitemqt(label, command=None, menuName='PluginQt'):
@@ -287,6 +301,8 @@ class PluginInfo(object):
                 print(' Plugin "%s" loaded in %.2f seconds' % (self.name, self.loadtime))
         except QtNotAvailableError:
             colorprinting.warning("Plugin '%s' only available with PyQt GUI." % (self.name,))
+        except GtkNotAvailableError:
+            colorprinting.warning("Plugin '%s' only available with GTK4 GUI." % (self.name,))
         except:
             e = sys.exc_info()[1]
             if verbose:

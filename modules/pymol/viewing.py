@@ -1447,7 +1447,7 @@ PYMOL API
         action = window_dict[str(action)]
 
         with _self.lockcm:
-            from pymol.gui import get_qtwindow as getPyMOLWindow
+            from pymol.gui import get_window as getPyMOLWindow
             qt_window = getPyMOLWindow()
             if qt_window:
                 r = DEFAULT_SUCCESS

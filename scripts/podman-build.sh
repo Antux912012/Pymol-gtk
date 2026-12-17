@@ -15,19 +15,19 @@ case "${ACTION}" in
 
   compile)
     echo "=== Compiling PyMOL C++ core (_cmd) inside ${IMAGE} ==="
-    podman run --rm \
+    podman run --rm --network=none \
       -v "${PROJECT_DIR}:/src" \
       -w /src \
       "${IMAGE}" \
       bash -euo pipefail -c '
-        pip3 install --verbose --no-build-isolation --no-deps --no-index \
+        pip3 install --upgrade --verbose --no-build-isolation --no-deps --no-index \
           --config-settings json=True --config-settings vmd-plugins=False --target=/src/.podman-install .
       '
     ;;
 
   test)
     echo "=== Running headless PyMOL & GTK4 GI smoke test inside ${IMAGE} ==="
-    podman run --rm \
+    podman run --rm --network=none \
       -v "${PROJECT_DIR}:/src" \
       -w /src \
       "${IMAGE}" \

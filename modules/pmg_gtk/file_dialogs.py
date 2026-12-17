@@ -1,0 +1,436 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Portal-native Gtk.FileDialog and Libadwaita Adw.Dialog wrappers for PyMOL-GTK."""
+
+import os
+import threading
+import urllib.request
+
+import gi
+
+gi.require_version("Adw", "1")
+gi.require_version("Gio", "2.0")
+gi.require_version("Gtk", "4.0")
+
+from gi.repository import Adw, Gio, GLib, Gtk
+
+import pymol
+
+
+def _get_cms_traj_file(fname):
+    """For a .cms file, return the corresponding trajectory path if present."""
+    stem = fname[:-8] if fname.endswith("-out.cms") else fname[:-4]
+    for components in ((stem + "_trj", "clickme.dtr"), (stem + ".xtc",)):
+        traj = os.path.join(*components)
+        if os.path.exists(traj):
+            return traj
+    return None
+
+
+def _show_error(parent, title, message):
+    dlg = Adw.AlertDialog(heading=title, body=str(message))
+    dlg.add_response("ok", "OK")
+    dlg.set_default_response("ok")
+    dlg.present(parent)
+
+
+def _make_dialog(title, width=440):
+    dlg = Adw.Dialog(title=title, content_width=width)
+    tv = Adw.ToolbarView()
+    hb = Adw.HeaderBar()
+    hb.set_show_end_title_buttons(False)
+    hb.set_show_start_title_buttons(False)
+
+    btn_cancel = Gtk.Button(label="Cancel")
+    btn_cancel.connect("clicked", lambda _b: dlg.close())
+    hb.pack_start(btn_cancel)
+
+    btn_ok = Gtk.Button(label="Apply")
+    btn_ok.add_css_class("suggested-action")
+    hb.pack_end(btn_ok)
+
+    tv.add_top_bar(hb)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+    box.set_margin_start(18)
+    box.set_margin_end(18)
+    box.set_margin_top(16)
+    box.set_margin_bottom(18)
+    tv.set_content(box)
+    dlg.set_child(tv)
+    return dlg, box, btn_ok
+
+
+def load_dialog(parent, fname, **kwargs):
+    """Load a file into PyMOL, showing format-specific Libadwaita dialogs when needed."""
+    if "://" not in fname:
+        parent.initialdir = os.path.dirname(fname)
+
+    if hasattr(parent, "recent_filenames_add"):
+        parent.recent_filenames_add(fname)
+
+    fmt = pymol.importing.filename_to_format(fname)[2]
+
+    if fname[-4:] in (".dcd", ".dtr", ".xtc", ".trr"):
+        load_traj_dialog(parent, fname)
+    elif fmt in ("aln", "fasta"):
+        load_aln_dialog(parent, fname, fmt)
+    elif fmt == "mae":
+        load_mae_dialog(parent, fname)
+    elif fmt in ("ccp4", "map"):
+        load_map_dialog(parent, fname, "ccp4")
+    elif fmt == "brix":
+        load_map_dialog(parent, fname, "o")
+    elif fmt == "mtz":
+        load_mtz_dialog(parent, fname)
+    elif fmt in ("pse", "psw") and not kwargs.get("partial", 0) and parent.cmd.get_names():
+        ask_partial(parent, kwargs, fname, lambda kw: _do_load(parent, fname, fmt, kw))
+    else:
+        _do_load(parent, fname, fmt, kwargs)
+
+
+def _do_load(parent, fname, fmt, kwargs):
+    if fmt in ("pml", "py", "pym") and getattr(parent, "initialdir", ""):
+        parent.cmd.cd(parent.initialdir, quiet=0)
+    try:
+        parent.cmd.load(fname, quiet=0, **kwargs)
+        parent.window_title.set_title(os.path.basename(fname))
+        parent.show_toast(f"Loaded {os.path.basename(fname)}")
+        parent._refresh_header_telemetry()
+        parent.viewport.queue_draw()
+    except BaseException as exc:
+        _show_error(parent, "Load Error", exc)
+        return
+
+    if fname.endswith(".cms"):
+        traj = _get_cms_traj_file(fname)
+        if traj:
+            load_traj_dialog(parent, traj)
+
+
+def ask_partial(parent, kwargs, fname, on_proceed):
+    """Ask whether to replace current session, merge (partial), or open a new window."""
+    dlg, box, btn_ok = _make_dialog("Open Session", width=420)
+    btn_ok.set_label("Open")
+
+    grp = Adw.PreferencesGroup(
+        title="Existing Session Detected",
+        description="Choose how to open the selected session file.",
+    )
+    sw_partial = Adw.SwitchRow(title="Merge into current session (partial=1)")
+    sw_rename = Adw.SwitchRow(
+        title="Auto-rename duplicate objects",
+        active=bool(parent.cmd.get_setting_boolean("auto_rename_duplicate_objects")),
+    )
+    sw_new = Adw.SwitchRow(title="Open in a new PyMOL window")
+    grp.add(sw_partial)
+    grp.add(sw_rename)
+    grp.add(sw_new)
+    box.append(grp)
+
+    def _apply(_btn):
+        dlg.close()
+        if sw_new.get_active():
+            parent.new_window([fname])
+            return
+        if sw_partial.get_active():
+            kwargs["partial"] = 1
+            parent.cmd.set("auto_rename_duplicate_objects", sw_rename.get_active(), quiet=0)
+        on_proceed(kwargs)
+
+    btn_ok.connect("clicked", _apply)
+    dlg.present(parent)
+
+
+def load_traj_dialog(parent, filename):
+    """Open a trajectory loading dialog."""
+    names = parent.cmd.get_object_list()
+    if not names:
+        _show_error(parent, "Trajectory Error", "Load a molecular object before loading a trajectory.")
+        return
+
+    dlg, box, btn_ok = _make_dialog("Load Trajectory", width=440)
+    btn_ok.set_label("Load")
+
+    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    combo_obj = Adw.ComboRow(title="Target Object", model=Gtk.StringList.new(names))
+    combo_obj.set_selected(len(names) - 1)
+    spin_start = Adw.SpinRow.new_with_range(1, 1000000, 1)
+    spin_start.set_title("Start Frame")
+    spin_start.set_value(1)
+    spin_stop = Adw.SpinRow.new_with_range(-1, 1000000, 1)
+    spin_stop.set_title("Stop Frame (-1 = all)")
+    spin_stop.set_value(-1)
+    spin_interval = Adw.SpinRow.new_with_range(1, 10000, 1)
+    spin_interval.set_title("Interval")
+    spin_interval.set_value(1)
+    sw_defer = Adw.SwitchRow(title="Defer geometry builds (mode 3)", active=True)
+
+    for row in (combo_obj, spin_start, spin_stop, spin_interval, sw_defer):
+        grp.add(row)
+    box.append(grp)
+
+    def _run(_btn):
+        obj = names[combo_obj.get_selected()]
+        cmd_str = "set defer_builds_mode, 3\n" if sw_defer.get_active() else ""
+        cmd_str += (
+            f"load_traj {filename}, {obj}, 1, "
+            f"start={int(spin_start.get_value())}, "
+            f"stop={int(spin_stop.get_value())}, "
+            f"interval={int(spin_interval.get_value())}"
+        )
+        dlg.close()
+        parent._run_cmd(cmd_str)
+
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def load_mtz_dialog(parent, filename):
+    """Open an MTZ reflection loading dialog."""
+    dlg, box, btn_ok = _make_dialog("Load MTZ Reflections", width=440)
+    btn_ok.set_label("Load")
+
+    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    entry_prefix = Adw.EntryRow(title="Object Name Prefix")
+    entry_prefix.set_text(os.path.splitext(os.path.basename(filename))[0])
+    entry_f = Adw.EntryRow(title="Amplitude Column (F)")
+    entry_f.set_text("FWT")
+    entry_ph = Adw.EntryRow(title="Phase Column (PH)")
+    entry_ph.set_text("PHWT")
+    spin_res = Adw.SpinRow.new_with_range(0.0, 20.0, 0.1)
+    spin_res.set_title("High Resolution Cutoff (0 = none)")
+    spin_res.set_value(0.0)
+    for row in (entry_prefix, entry_f, entry_ph, spin_res):
+        grp.add(row)
+    box.append(grp)
+
+    def _run(_btn):
+        prefix = entry_prefix.get_text().strip() or "mtz_map"
+        f_col = entry_f.get_text().strip()
+        ph_col = entry_ph.get_text().strip()
+        res_hi = float(spin_res.get_value())
+        dlg.close()
+        parent.cmd.load_mtz(filename, prefix, f_col, ph_col, res_hi=res_hi)
+        parent._refresh_header_telemetry()
+        parent.viewport.queue_draw()
+
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def load_aln_dialog(parent, filename, fmt):
+    """Open a sequence alignment loading dialog."""
+    dlg, box, btn_ok = _make_dialog("Load Alignment", width=420)
+    btn_ok.set_label("Load")
+
+    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    entry_obj = Adw.EntryRow(title="Alignment Object Name")
+    entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
+    grp.add(entry_obj)
+    box.append(grp)
+
+    def _run(_btn):
+        oname = entry_obj.get_text().strip() or "aln"
+        dlg.close()
+        parent.cmd.load(filename, oname, format=fmt, quiet=0)
+        parent._refresh_header_telemetry()
+        parent.viewport.queue_draw()
+
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def load_mae_dialog(parent, filename):
+    """Open a Maestro (.mae) loading dialog."""
+    dlg, box, btn_ok = _make_dialog("Load Maestro File", width=420)
+    btn_ok.set_label("Load")
+
+    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    entry_obj = Adw.EntryRow(title="Object Name")
+    entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
+    sw_multiplex = Adw.SwitchRow(title="Load entries as separate objects (multiplex)", active=False)
+    grp.add(entry_obj)
+    grp.add(sw_multiplex)
+    box.append(grp)
+
+    def _run(_btn):
+        oname = entry_obj.get_text().strip()
+        multiplex = 1 if sw_multiplex.get_active() else 0
+        dlg.close()
+        parent.cmd.load(filename, oname, multiplex=multiplex, quiet=0)
+        parent._refresh_header_telemetry()
+        parent.viewport.queue_draw()
+
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def load_map_dialog(parent, filename, fmt="ccp4"):
+    """Open a density map loading dialog with optional isomesh/isosurface creation."""
+    dlg, box, btn_ok = _make_dialog("Load Electron Density Map", width=440)
+    btn_ok.set_label("Load")
+
+    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    entry_obj = Adw.EntryRow(title="Map Object Name")
+    entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
+    sw_mesh = Adw.SwitchRow(title="Create Isomesh at 1.0 sigma", active=True)
+    sw_norm = Adw.SwitchRow(title="Normalize Map", active=True)
+    for row in (entry_obj, sw_mesh, sw_norm):
+        grp.add(row)
+    box.append(grp)
+
+    def _run(_btn):
+        oname = entry_obj.get_text().strip() or "map1"
+        dlg.close()
+        parent.cmd.set("normalize_ccp4_maps", 1 if sw_norm.get_active() else 0)
+        parent.cmd.load(filename, oname, format=fmt, quiet=0)
+        if sw_mesh.get_active():
+            parent.cmd.isomesh(f"{oname}_mesh", oname, 1.0)
+        parent._refresh_header_telemetry()
+        parent.viewport.queue_draw()
+
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def file_fetch_pdb(parent):
+    """Open PDB / EMDB / AlphaFold fetch dialog with assembly, chain & auto-mesh options."""
+    dlg, box, btn_ok = _make_dialog("Fetch Structure", width=460)
+    btn_ok.set_label("Fetch")
+
+    grp = Adw.PreferencesGroup(title="Protein Data Bank / EMDB / AlphaFold")
+    entry_code = Adw.EntryRow(title="Structure ID (e.g. 1UBQ, AF-P62987-F1)")
+    entry_name = Adw.EntryRow(title="Object Name (optional)")
+    types = ["pdb", "cif", "mmtf", "2fofc", "fofc", "emd", "cid", "sid"]
+    combo_type = Adw.ComboRow(title="Format", model=Gtk.StringList.new(types))
+    entry_chain = Adw.EntryRow(title="Chain Filter (optional, e.g. A)")
+    entry_assembly = Adw.EntryRow(title="Biological Assembly (optional, e.g. 1)")
+    sw_async = Adw.SwitchRow(title="Download in background (async)", active=True)
+
+    for row in (entry_code, entry_name, combo_type, entry_chain, entry_assembly, sw_async):
+        grp.add(row)
+    box.append(grp)
+
+    def _run(*_args):
+        code = entry_code.get_text().strip()
+        if not code:
+            return
+        name = entry_name.get_text().strip() or code
+        ftype = types[combo_type.get_selected()]
+        chain = entry_chain.get_text().strip()
+        assembly = entry_assembly.get_text().strip()
+        async_val = 1 if sw_async.get_active() else 0
+        dlg.close()
+        if chain:
+            parent.cmd.set("fetch_path", parent.cmd.get("fetch_path"))
+            code_arg = f"{code}{chain}" if len(code) == 4 and len(chain) == 1 else code
+        else:
+            code_arg = code
+        extra = f", assembly={assembly}" if assembly else ""
+        parent._run_cmd(f"fetch {code_arg}, {name}, type={ftype}{extra}, async={async_val}")
+        parent.window_title.set_title(code.upper())
+        parent.show_toast(f"Fetching {code.upper()}…")
+
+    entry_code.connect("entry-activated", _run)
+    btn_ok.connect("clicked", _run)
+    dlg.present(parent)
+
+
+def file_save(parent):
+    """Export molecular coordinates dialog."""
+    names = parent.cmd.get_names("public_objects", enabled_only=0)
+    if not names:
+        _show_error(parent, "Export Molecule", "No objects available to export.")
+        return
+
+    dlg, box, btn_ok = _make_dialog("Export Molecule", width=420)
+    btn_ok.set_label("Choose File…")
+
+    grp = Adw.PreferencesGroup(title="Selection & State")
+    choices = ["(all)"] + names
+    combo_sel = Adw.ComboRow(title="Selection", model=Gtk.StringList.new(choices))
+    spin_state = Adw.SpinRow.new_with_range(-1, 10000, 1)
+    spin_state.set_title("State (-1 = current, 0 = all)")
+    spin_state.set_value(-1)
+    grp.add(combo_sel)
+    grp.add(spin_state)
+    box.append(grp)
+
+    def _next(_btn):
+        sel = choices[combo_sel.get_selected()]
+        state = int(spin_state.get_value())
+        dlg.close()
+        fdlg = Gtk.FileDialog(title="Export Molecule", initial_name="export.pdb")
+
+        def _done(d, res):
+            try:
+                gf = d.save_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                parent.cmd.save(path, selection=sel, state=state)
+                parent.show_toast(f"Exported {os.path.basename(path)}")
+
+        fdlg.save(parent, None, _done)
+
+    btn_ok.connect("clicked", _next)
+    dlg.present(parent)
+
+
+def _file_save_object(parent, otype, initial_name, noobjectsmsg):
+    names = parent.cmd.get_names_of_type(otype)
+    if not names:
+        _show_error(parent, "Export", noobjectsmsg)
+        return
+
+    dlg, box, btn_ok = _make_dialog(f"Export {otype.split(':')[-1].title()}", width=400)
+    btn_ok.set_label("Choose File…")
+    grp = Adw.PreferencesGroup()
+    combo = Adw.ComboRow(title="Object", model=Gtk.StringList.new(names))
+    grp.add(combo)
+    box.append(grp)
+
+    def _next(_btn):
+        obj = names[combo.get_selected()]
+        dlg.close()
+        fdlg = Gtk.FileDialog(title="Export File", initial_name=f"{obj}{initial_name}")
+
+        def _done(d, res):
+            try:
+                gf = d.save_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                parent.cmd.save(path, obj)
+                parent.show_toast(f"Saved {os.path.basename(path)}")
+
+        fdlg.save(parent, None, _done)
+
+    btn_ok.connect("clicked", _next)
+    dlg.present(parent)
+
+
+def file_save_map(parent):
+    _file_save_object(parent, "object:map", ".ccp4", "No map objects loaded.")
+
+
+def file_save_aln(parent):
+    _file_save_object(parent, "object:alignment", ".aln", "No alignment objects loaded.")
+
+
+def file_save_format(parent, ext, title):
+    """Generic Gtk.FileDialog exporter for 3D scene formats (wrl, dae, glb, stl, pov, etc.)."""
+    fdlg = Gtk.FileDialog(title=title, initial_name=f"scene.{ext}")
+
+    def _done(d, res):
+        try:
+            gf = d.save_finish(res)
+        except GLib.Error:
+            return
+        path = gf.get_path()
+        if path:
+            parent.cmd.save(path)
+            parent.show_toast(f"Saved {os.path.basename(path)}")
+
+    fdlg.save(parent, None, _done)

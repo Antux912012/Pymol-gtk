@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Offscreen EGL OpenGL Compatibility Viewport widget for PyMOL-GTK."""
 
+import math
+import os
+
 import gi
 
 gi.require_version("Gdk", "4.0")
@@ -20,6 +23,10 @@ class PyMOLGLViewport(Gtk.Widget):
     """GTK4 widget hosting PyMOL's OpenGL Compatibility renderer via EGL FBO."""
 
     __gtype_name__ = "PyMOLGLViewport"
+
+    _IDLE_FAST_MS = 20
+    _IDLE_SLOW_MS = 250
+    _IDLE_BACKOFF_TICKS = 10
 
     def __init__(self, gui=None):
         super().__init__()
@@ -45,6 +52,11 @@ class PyMOLGLViewport(Gtk.Widget):
         self._last_cursor_x = 0.0
         self._last_cursor_y = 0.0
         self._idle_source_id = 0
+        self._idle_interval_ms = self._IDLE_FAST_MS
+        self._idle_miss_count = 0
+        self._dirty = True
+        self._cached_texture = None
+        self._dmabuf_enabled = hasattr(Gdk, "DmabufTextureBuilder")
         self._pinch_last_scale = 1.0
         self._pinch_last_angle = 0.0
 
@@ -103,17 +115,40 @@ class PyMOLGLViewport(Gtk.Widget):
             finally:
                 self._egl.done_current()
 
+    def _set_idle_interval(self, interval_ms: int):
+        if self._idle_source_id:
+            GLib.source_remove(self._idle_source_id)
+            self._idle_source_id = 0
+        self._idle_interval_ms = interval_ms
+        if self.get_realized():
+            self._idle_source_id = GLib.timeout_add(interval_ms, self._pymol_process)
+
+    def _wake_idle_timer(self):
+        self._idle_miss_count = 0
+        if self._idle_interval_ms != self._IDLE_FAST_MS and self.get_realized():
+            self._set_idle_interval(self._IDLE_FAST_MS)
+
+    def queue_draw(self):
+        self._dirty = True
+        self._wake_idle_timer()
+        super().queue_draw()
+
     def _on_realize(self, _widget):
         if self._egl is None:
             self._egl = EGLCompatContext()
         self._update_display_scale()
+        self._dirty = True
+        self._idle_miss_count = 0
         if self._idle_source_id == 0:
-            self._idle_source_id = GLib.timeout_add(20, self._pymol_process)
+            self._idle_interval_ms = self._IDLE_FAST_MS
+            self._idle_source_id = GLib.timeout_add(self._IDLE_FAST_MS, self._pymol_process)
 
     def _on_unrealize(self, _widget):
         if self._idle_source_id:
             GLib.source_remove(self._idle_source_id)
             self._idle_source_id = 0
+        self._cached_texture = None
+        self._dirty = True
         self._egl = None
 
     def _on_scale_changed(self, _widget, _pspec):
@@ -130,15 +165,67 @@ class PyMOLGLViewport(Gtk.Widget):
     def _pymol_process(self):
         if not self.get_realized() or self._egl is None:
             return GLib.SOURCE_CONTINUE
+        if not self.get_mapped():
+            if self._idle_interval_ms != self._IDLE_SLOW_MS:
+                self._set_idle_interval(self._IDLE_SLOW_MS)
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
         try:
             with self:
                 idle_res = self.pymol.idle()
                 redisp = self.pymol.getRedisplay()
-                if idle_res or redisp:
-                    self.queue_draw()
+            if idle_res or redisp:
+                self._idle_miss_count = 0
+                self.queue_draw()
+            else:
+                self._idle_miss_count += 1
+                if (
+                    self._idle_miss_count >= self._IDLE_BACKOFF_TICKS
+                    and self._idle_interval_ms != self._IDLE_SLOW_MS
+                ):
+                    self._set_idle_interval(self._IDLE_SLOW_MS)
+                    return GLib.SOURCE_REMOVE
         except Exception:
             pass
         return GLib.SOURCE_CONTINUE
+
+    def _try_build_dmabuf_texture(self, px_w: int, px_h: int):
+        if not self._dmabuf_enabled or self._egl is None:
+            return None
+        exported = self._egl.export_dmabuf()
+        if not exported:
+            self._dmabuf_enabled = False
+            return None
+        fds, width, height, modifier, strides, offsets, fourcc = exported
+        try:
+            builder = Gdk.DmabufTextureBuilder()
+            display = self.get_display()
+            if display is not None:
+                builder.set_display(display)
+            builder.set_width(width)
+            builder.set_height(height)
+            builder.set_fourcc(fourcc)
+            builder.set_modifier(modifier)
+            builder.set_premultiplied(False)
+            builder.set_n_planes(len(fds))
+            for idx, (fd, stride, offset) in enumerate(zip(fds, strides, offsets)):
+                builder.set_fd(idx, fd)
+                builder.set_stride(idx, stride)
+                builder.set_offset(idx, offset)
+            tex = builder.build()
+            if tex is None:
+                self._dmabuf_enabled = False
+            return tex
+        except Exception:
+            self._dmabuf_enabled = False
+            return None
+        finally:
+            for fd in fds:
+                if fd >= 0:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
 
     def do_snapshot(self, snapshot):
         w = self.get_width()
@@ -150,26 +237,38 @@ class PyMOLGLViewport(Gtk.Widget):
         px_w = max(1, w * scale)
         px_h = max(1, h * scale)
 
-        with self:
-            if px_w != self._last_px_w or px_h != self._last_px_h:
-                self._egl.resize(px_w, px_h)
-                self.pymol.reshape(px_w, px_h, True)
-                self._last_px_w = px_w
-                self._last_px_h = px_h
-
-            self.pymol.draw()
-            raw = self._egl.read_rgba_bytes()
-
-        if not raw:
-            return
-
-        texture = Gdk.MemoryTexture.new(
-            px_w,
-            px_h,
-            Gdk.MemoryFormat.R8G8B8A8,
-            GLib.Bytes.new(raw),
-            px_w * 4,
+        needs_render = (
+            self._dirty
+            or self._cached_texture is None
+            or px_w != self._last_px_w
+            or px_h != self._last_px_h
         )
+        if needs_render:
+            texture = None
+            with self:
+                if px_w != self._last_px_w or px_h != self._last_px_h:
+                    self._egl.resize(px_w, px_h)
+                    self.pymol.reshape(px_w, px_h, True)
+                    self._last_px_w = px_w
+                    self._last_px_h = px_h
+
+                self.pymol.draw()
+                if self._dmabuf_enabled:
+                    texture = self._try_build_dmabuf_texture(px_w, px_h)
+                if texture is None:
+                    raw = self._egl.read_bgra_bytes()
+                    if raw:
+                        texture = Gdk.MemoryTexture.new(
+                            px_w,
+                            px_h,
+                            Gdk.MemoryFormat.B8G8R8A8,
+                            GLib.Bytes.new(raw),
+                            px_w * 4,
+                        )
+            if texture is None:
+                return
+            self._cached_texture = texture
+            self._dirty = False
 
         # OpenGL FBO origin is bottom-left; GTK snapshot origin is top-left
         snapshot.save()
@@ -180,7 +279,7 @@ class PyMOLGLViewport(Gtk.Widget):
         snapshot.scale(1.0, -1.0)
         rect = Graphene.Rect()
         rect.init(0.0, 0.0, float(w), float(h))
-        snapshot.append_texture(texture, rect)
+        snapshot.append_texture(self._cached_texture, rect)
         snapshot.restore()
 
     def _to_pymol_coords(self, x: float, y: float):
@@ -214,8 +313,18 @@ class PyMOLGLViewport(Gtk.Widget):
 
     def _on_motion(self, controller, x, y):
         self._last_cursor_x, self._last_cursor_y = x, y
+        state = controller.get_current_event_state()
+        if not (
+            state
+            & (
+                Gdk.ModifierType.BUTTON1_MASK
+                | Gdk.ModifierType.BUTTON2_MASK
+                | Gdk.ModifierType.BUTTON3_MASK
+            )
+        ):
+            return
         px, py = self._to_pymol_coords(x, y)
-        mod = gdk_modifiers_to_pymol(controller.get_current_event_state())
+        mod = gdk_modifiers_to_pymol(state)
         with self:
             self.pymol.drag(px, py, mod)
         self.queue_draw()
@@ -258,8 +367,6 @@ class PyMOLGLViewport(Gtk.Widget):
             pass
 
     def _on_rotate_changed(self, _gesture, angle, _delta):
-        import math
-
         deg = math.degrees(angle - self._pinch_last_angle)
         self._pinch_last_angle = angle
         if abs(deg) > 0.05:

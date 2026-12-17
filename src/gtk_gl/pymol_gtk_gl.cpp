@@ -9,8 +9,9 @@
 #include <epoxy/egl.h>
 #include <epoxy/gl.h>
 
+#include <cstdint>
 #include <cstring>
-#include <vector>
+#include <unistd.h>
 
 namespace {
 
@@ -19,23 +20,30 @@ struct EGLCompatContext {
   EGLDisplay display = EGL_NO_DISPLAY;
   EGLContext context = EGL_NO_CONTEXT;
   GLuint fbo = 0;
-  GLuint color_rb = 0;
+  GLuint color_tex = 0;
   GLuint depth_stencil_rb = 0;
+  EGLImageKHR egl_image = EGL_NO_IMAGE_KHR;
+  bool dmabuf_supported = false;
   int width = 0;
   int height = 0;
-  std::vector<unsigned char> read_buf;
 };
 
 void destroy_fbo(EGLCompatContext *self) {
   if (self->display != EGL_NO_DISPLAY && self->context != EGL_NO_CONTEXT) {
-    eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context);
+    if (eglGetCurrentContext() != self->context) {
+      eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context);
+    }
+    if (self->egl_image != EGL_NO_IMAGE_KHR) {
+      eglDestroyImageKHR(self->display, self->egl_image);
+      self->egl_image = EGL_NO_IMAGE_KHR;
+    }
     if (self->depth_stencil_rb) {
       glDeleteRenderbuffers(1, &self->depth_stencil_rb);
       self->depth_stencil_rb = 0;
     }
-    if (self->color_rb) {
-      glDeleteRenderbuffers(1, &self->color_rb);
-      self->color_rb = 0;
+    if (self->color_tex) {
+      glDeleteTextures(1, &self->color_tex);
+      self->color_tex = 0;
     }
     if (self->fbo) {
       glDeleteFramebuffers(1, &self->fbo);
@@ -57,8 +65,6 @@ void EGLCompatContext_dealloc(EGLCompatContext *self) {
     eglTerminate(self->display);
     self->display = EGL_NO_DISPLAY;
   }
-  self->read_buf.clear();
-  self->read_buf.shrink_to_fit();
   Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
 }
 
@@ -122,13 +128,20 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
     return -1;
   }
 
+  self->dmabuf_supported =
+      epoxy_has_egl_extension(self->display, "EGL_KHR_image_base") &&
+      epoxy_has_egl_extension(self->display, "EGL_KHR_gl_texture_2D_image") &&
+      epoxy_has_egl_extension(self->display, "EGL_MESA_image_dma_buf_export");
+
   return 0;
 }
 
 PyObject *EGLCompatContext_make_current(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
-  if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
-    PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed");
-    return nullptr;
+  if (eglGetCurrentContext() != self->context) {
+    if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
+      PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed");
+      return nullptr;
+    }
   }
   if (self->fbo != 0) {
     glBindFramebuffer(GL_FRAMEBUFFER, self->fbo);
@@ -139,7 +152,9 @@ PyObject *EGLCompatContext_make_current(EGLCompatContext *self, PyObject *Py_UNU
 }
 
 PyObject *EGLCompatContext_done_current(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
-  eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+    eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  }
   Py_RETURN_NONE;
 }
 
@@ -154,22 +169,36 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
     Py_RETURN_NONE;
   }
 
-  if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
-    PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed in resize");
-    return nullptr;
+  if (eglGetCurrentContext() != self->context) {
+    if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
+      PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed in resize");
+      return nullptr;
+    }
+  }
+
+  if (self->egl_image != EGL_NO_IMAGE_KHR) {
+    eglDestroyImageKHR(self->display, self->egl_image);
+    self->egl_image = EGL_NO_IMAGE_KHR;
   }
 
   if (self->fbo == 0) {
     glGenFramebuffers(1, &self->fbo);
-    glGenRenderbuffers(1, &self->color_rb);
+    glGenTextures(1, &self->color_tex);
     glGenRenderbuffers(1, &self->depth_stencil_rb);
   }
 
-  glBindFramebuffer(GL_FRAMEBUFFER, self->fbo);
+  GLint prev_tex = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
+  glBindTexture(GL_TEXTURE_2D, self->color_tex);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+  glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex));
 
-  glBindRenderbuffer(GL_RENDERBUFFER, self->color_rb);
-  glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, w, h);
-  glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, self->color_rb);
+  glBindFramebuffer(GL_FRAMEBUFFER, self->fbo);
+  glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, self->color_tex, 0);
 
   glBindRenderbuffer(GL_RENDERBUFFER, self->depth_stencil_rb);
   glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
@@ -190,25 +219,107 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
 
   self->width = w;
   self->height = h;
-  self->read_buf.resize(static_cast<size_t>(w) * static_cast<size_t>(h) * 4U);
   Py_RETURN_NONE;
 }
 
-PyObject *EGLCompatContext_read_rgba_bytes(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+PyObject *read_pixels_to_pybytes(EGLCompatContext *self, GLenum format) {
   if (self->fbo == 0 || self->width <= 0 || self->height <= 0) {
     return PyBytes_FromStringAndSize("", 0);
   }
-  if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
-    PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed in read_rgba_bytes");
+  if (eglGetCurrentContext() != self->context) {
+    if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
+      PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed in read_pixels");
+      return nullptr;
+    }
+  }
+  const Py_ssize_t byte_size =
+      static_cast<Py_ssize_t>(self->width) * static_cast<Py_ssize_t>(self->height) * 4;
+  PyObject *bytes_obj = PyBytes_FromStringAndSize(nullptr, byte_size);
+  if (!bytes_obj) {
     return nullptr;
   }
   glBindFramebuffer(GL_READ_FRAMEBUFFER, self->fbo);
   glReadBuffer(GL_COLOR_ATTACHMENT0);
   glPixelStorei(GL_PACK_ALIGNMENT, 4);
-  glReadPixels(0, 0, self->width, self->height, GL_RGBA, GL_UNSIGNED_BYTE,
-               self->read_buf.data());
-  return PyBytes_FromStringAndSize(reinterpret_cast<const char *>(self->read_buf.data()),
-                                   static_cast<Py_ssize_t>(self->read_buf.size()));
+  glReadPixels(0, 0, self->width, self->height, format, GL_UNSIGNED_BYTE,
+               PyBytes_AS_STRING(bytes_obj));
+  return bytes_obj;
+}
+
+PyObject *EGLCompatContext_read_rgba_bytes(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+  return read_pixels_to_pybytes(self, GL_RGBA);
+}
+
+PyObject *EGLCompatContext_read_bgra_bytes(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+  return read_pixels_to_pybytes(self, GL_BGRA);
+}
+
+PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+  if (!self->dmabuf_supported || self->fbo == 0 || self->color_tex == 0 ||
+      self->width <= 0 || self->height <= 0) {
+    Py_RETURN_NONE;
+  }
+  if (eglGetCurrentContext() != self->context) {
+    if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
+      Py_RETURN_NONE;
+    }
+  }
+
+  glFlush();
+
+  if (self->egl_image == EGL_NO_IMAGE_KHR) {
+    self->egl_image = eglCreateImageKHR(
+        self->display, self->context, EGL_GL_TEXTURE_2D_KHR,
+        reinterpret_cast<EGLClientBuffer>(static_cast<uintptr_t>(self->color_tex)),
+        nullptr);
+    if (self->egl_image == EGL_NO_IMAGE_KHR) {
+      self->dmabuf_supported = false;
+      Py_RETURN_NONE;
+    }
+  }
+
+  int fourcc = 0;
+  int num_planes = 0;
+  EGLuint64KHR modifier = 0;
+  if (!eglExportDMABUFImageQueryMESA(self->display, self->egl_image,
+                                     &fourcc, &num_planes, &modifier) ||
+      num_planes < 1 || num_planes > 4) {
+    self->dmabuf_supported = false;
+    Py_RETURN_NONE;
+  }
+
+  int fds[4] = {-1, -1, -1, -1};
+  EGLint strides[4] = {0, 0, 0, 0};
+  EGLint offsets[4] = {0, 0, 0, 0};
+  if (!eglExportDMABUFImageMESA(self->display, self->egl_image, fds, strides, offsets)) {
+    for (int i = 0; i < num_planes; ++i) {
+      if (fds[i] >= 0) close(fds[i]);
+    }
+    self->dmabuf_supported = false;
+    Py_RETURN_NONE;
+  }
+
+  PyObject *py_fds = PyList_New(num_planes);
+  PyObject *py_strides = PyList_New(num_planes);
+  PyObject *py_offsets = PyList_New(num_planes);
+  if (!py_fds || !py_strides || !py_offsets) {
+    Py_XDECREF(py_fds);
+    Py_XDECREF(py_strides);
+    Py_XDECREF(py_offsets);
+    for (int i = 0; i < num_planes; ++i) {
+      if (fds[i] >= 0) close(fds[i]);
+    }
+    return nullptr;
+  }
+  for (int i = 0; i < num_planes; ++i) {
+    PyList_SET_ITEM(py_fds, i, PyLong_FromLong(fds[i]));
+    PyList_SET_ITEM(py_strides, i, PyLong_FromLong(strides[i]));
+    PyList_SET_ITEM(py_offsets, i, PyLong_FromLong(offsets[i]));
+  }
+
+  return Py_BuildValue("(NiiKNNi)", py_fds, self->width, self->height,
+                       static_cast<unsigned long long>(modifier),
+                       py_strides, py_offsets, fourcc);
 }
 
 PyObject *EGLCompatContext_get_fbo_id(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
@@ -224,6 +335,10 @@ PyMethodDef EGLCompatContext_methods[] = {
      "Resize the offscreen color/depth-stencil FBO."},
     {"read_rgba_bytes", reinterpret_cast<PyCFunction>(EGLCompatContext_read_rgba_bytes),
      METH_NOARGS, "Read back RGBA8 pixels from the offscreen FBO."},
+    {"read_bgra_bytes", reinterpret_cast<PyCFunction>(EGLCompatContext_read_bgra_bytes),
+     METH_NOARGS, "Read back native BGRA8 pixels from the offscreen FBO."},
+    {"export_dmabuf", reinterpret_cast<PyCFunction>(EGLCompatContext_export_dmabuf),
+     METH_NOARGS, "Export the offscreen color texture as a DMA-BUF tuple or None."},
     {"get_fbo_id", reinterpret_cast<PyCFunction>(EGLCompatContext_get_fbo_id), METH_NOARGS,
      "Return the offscreen OpenGL FBO handle."},
     {nullptr, nullptr, 0, nullptr},

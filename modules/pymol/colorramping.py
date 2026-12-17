@@ -192,6 +192,12 @@ ARGUMENTS
     '''
     from pymol import gui
 
+    gtk_window = gui.get_gtkwindow()
+    if gtk_window:
+        from pmg_gtk.volume import show_volume_dialog
+        _self._call_in_gui_thread(show_volume_dialog, gtk_window, _self, name)
+        return
+
     qt_window = not int(_noqt) and gui.get_qtwindow()
     app = gui.get_pmgapp()
 

@@ -40,7 +40,7 @@ def get_tk_focused():
     '''
     Return the Tk widget which has currently the focus.
     '''
-    if 'pmg_qt.mimic_tk' in sys.modules:
+    if 'pmg_qt.mimic_tk' in sys.modules or 'pmg_gtk.mimic_tk' in sys.modules:
         return None
 
     root = get_tk_root()
@@ -73,8 +73,13 @@ def addPluginManagerMenuItem():
 
     def plugin_manager():
         global plugin_manager_panel
-        from pymol.gui import get_qtwindow as getPyMOLWindow
-        window = getPyMOLWindow()
+        from pymol.gui import get_gtkwindow, get_qtwindow
+        gtk_window = get_gtkwindow()
+        if gtk_window:
+            from pmg_gtk.managergui_gtk import show_plugin_manager_dialog
+            show_plugin_manager_dialog(gtk_window)
+            return
+        window = get_qtwindow()
         if window:
             if not plugin_manager_panel:
                 from .managergui_qt import PluginManager

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """PyMOL-GTK Main Application & Libadwaita HIG Workbench Shell."""
 
+import os
 import sys
 import threading
 
@@ -14,11 +15,26 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
 import pymol
+import pymol.gui
 from pymol._gui import PyMOLDesktopGUI
 
+from . import file_dialogs
+from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_settings_dialog
+from .builder import BuilderPanel
+from .managergui_gtk import show_plugin_manager_dialog
+from .menubar import PyMOLMenuController
+from .mimic_pmg_tk import PMGFakeApp
+from .mimic_tk import install_tk_shims
+from .movieexport import show_movie_export_dialog
+from .properties_dialog import show_properties_dialog
 from .pymol_gl_viewport import PyMOLGLViewport
+from .scene_bin_gui import SceneBinWidget, show_scene_panel_dialog
+from .shortcut_menu_gui import show_shortcut_menu_dialog
+from .TextEditor import open_text_editor
+from .volume import VolumePanel
 
 APP_ID = "io.github.antux912012.PyMOLGTK"
+_MAX_LOG_LINES = 4000
 window = None
 
 
@@ -35,9 +51,9 @@ APP_CSS = b"""
   font-size: 0.95em;
 }
 .empty-overlay-card {
-  background: alpha(@window_bg_color, 0.84);
+  background: color-mix(in srgb, var(--window-bg-color) 84%, transparent);
   border-radius: 16px;
-  border: 1px solid @borders;
+  border: 1px solid var(--border-color);
   padding: 24px 32px;
 }
 """
@@ -50,13 +66,23 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         Adw.ApplicationWindow.__init__(self, application=app, title="PyMOL-GTK")
         self.set_default_size(1280, 800)
 
+        self.history = [""]
+        self.history_cur = 0
         self._history_idx = -1
         self._main_thread = threading.current_thread()
         self._feedback_timer = 0
+        self._last_telemetry = None
+        self._last_obj_names = None
+        self._progress_visible = False
+        self._telemetry_idle_ticks = 0
+        self._current_session_path = None
+        self.initialdir = os.getcwd()
+        self.menu_controller = None
 
         self._load_css()
         self._build_ui()
         self._setup_actions()
+        self._build_full_menubar()
         self._wire_pymol_hooks()
 
         self.connect("close-request", self._on_close_request)
@@ -79,7 +105,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         toolbar_view.set_top_bar_style(Adw.ToolbarStyle.FLAT)
         self.toast_overlay.set_child(toolbar_view)
 
-        # Single-row Adw.HeaderBar
+        # Single-row Adw.HeaderBar + compact Gtk.PopoverMenuBar
+        self.toolbar_view = toolbar_view
         header = Adw.HeaderBar()
         toolbar_view.add_top_bar(header)
 
@@ -142,8 +169,6 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         )
         toolbar_view.set_content(self.split_view)
 
-        self.split_view.set_sidebar(self._build_utility_sidebar())
-
         # Main vertical paned: 3D Workspace + Command Drawer
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         self.paned.set_shrink_start_child(False)
@@ -163,6 +188,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         overlay.add_overlay(self.empty_status)
         self.paned.set_start_child(overlay)
 
+        # Now that self.cmd is initialized, populate utility sidebar
+        self.split_view.set_sidebar(self._build_utility_sidebar())
+
         # Command & Output Drawer
         self.cmd_drawer = self._build_command_drawer()
         self.paned.set_end_child(self.cmd_drawer)
@@ -174,14 +202,15 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         switcher = Adw.ViewSwitcher(stack=stack, policy=Adw.ViewSwitcherPolicy.NARROW)
         box.append(switcher)
 
-        for name, title, icon, desc in [
-            ("builder", "Builder", "applications-science-symbolic", "Molecular builder wizards and fragments"),
-            ("scenes", "Scenes", "view-grid-symbolic", "Saved camera scenes and thumbnails"),
-            ("volume", "Volume", "view-paged-symbolic", "Electron density and volume color ramps"),
-            ("props", "Settings", "emblem-system-symbolic", "Searchable PyMOL settings"),
-        ]:
-            page_status = Adw.StatusPage(title=title, description=desc, icon_name=icon)
-            stack.add_titled_with_icon(page_status, name, title, icon)
+        self.builder_panel = BuilderPanel(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
+        self.scene_panel = SceneBinWidget(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
+        self.volume_panel = VolumePanel(self.cmd, on_refresh_viewport=self.viewport.queue_draw)
+        self.settings_panel = PyMOLAdvancedSettingsWidget(self.cmd)
+
+        stack.add_titled_with_icon(self.builder_panel, "builder", "Builder", "applications-science-symbolic")
+        stack.add_titled_with_icon(self.scene_panel, "scenes", "Scenes", "view-grid-symbolic")
+        stack.add_titled_with_icon(self.volume_panel, "volume", "Volume", "view-paged-symbolic")
+        stack.add_titled_with_icon(self.settings_panel, "props", "Settings", "emblem-system-symbolic")
 
         box.append(stack)
         return box
@@ -232,6 +261,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.log_view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.log_view.add_css_class("pymol-log")
         self.log_buf = self.log_view.get_buffer()
+        self._log_end_mark = self.log_buf.create_mark("log_end", self.log_buf.get_end_iter(), False)
         scrolled.set_child(self.log_view)
         box.append(scrolled)
 
@@ -324,11 +354,20 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         menu.append_section(None, sec2)
         return menu
 
+    def _build_full_menubar(self):
+        self.menu_controller = PyMOLMenuController(self, self.cmd)
+        model = self.menu_controller.build_menubar_model(self.get_menudata(self.cmd))
+        self.menudict = self.menu_controller.menudict
+        menubar = Gtk.PopoverMenuBar.new_from_model(model)
+        self.toolbar_view.add_top_bar(menubar)
+
     def _setup_actions(self):
         actions = {
+            "_noop": lambda *_: None,
             "open": lambda *_: self.file_open(),
-            "fetch": lambda *_: self.show_fetch_dialog(),
-            "save": lambda *_: self.session_save_as(),
+            "fetch": lambda *_: self.file_fetch_pdb(),
+            "save": lambda *_: self.session_save(),
+            "save_as": lambda *_: self.session_save_as(),
             "new_session": lambda *_: self._run_cmd("reinitialize"),
             "reinitialize": lambda *_: self._run_cmd("reinitialize"),
             "toggle_drawer": lambda *_: self.btn_drawer_toggle.set_active(not self.btn_drawer_toggle.get_active()),
@@ -362,6 +401,21 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.cmd.viewport = self.pymolviewport
         self.cmd.full_screen = self.toggle_fullscreen
         pymol.gui.createlegacypmgapp = self.createlegacypmgapp
+        try:
+            from pymol import plugins as pymol_plugins
+            from pymol import save_shortcut
+            pymol_plugins.HAVE_GTK = True
+            install_tk_shims()
+            self.saved_shortcuts = save_shortcut.load_and_set(self.cmd)
+            if getattr(pymol.invocation.options, "plugins", True):
+                pymol_plugins.initialize(self.createlegacypmgapp())
+        except Exception as exc:
+            print(f"Plugin initialization warning: {exc}")
+        if "Plugin" in getattr(self, "menudict", {}):
+            act = Gio.SimpleAction.new("plugin_manager", None)
+            act.connect("activate", lambda *_: show_plugin_manager_dialog(self))
+            self.add_action(act)
+            self.menudict["Plugin"].append("Plugin Manager…", "win.plugin_manager")
 
     def _call_in_gui_thread(self, func, *args, **kwargs):
         if threading.current_thread() is self._main_thread:
@@ -391,7 +445,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         return self._call_in_gui_thread(_invoke)
 
     def createlegacypmgapp(self):
-        return None
+        if getattr(self, "_fake_pmgapp", None) is None:
+            self._fake_pmgapp = PMGFakeApp(self)
+        return self._fake_pmgapp
 
     def show_toast(self, message: str):
         self.toast_overlay.add_toast(Adw.Toast.new(message))
@@ -409,7 +465,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.cmd.do(command)
         except Exception as exc:
             self.show_toast(f"Command error: {exc}")
-        self._refresh_header_telemetry()
+        self._refresh_header_telemetry(force=True)
         self.viewport.queue_draw()
 
     def _on_cli_activate(self, entry):
@@ -417,12 +473,20 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         if not text:
             return
         self.history.insert(0, text)
+        self.history = [""]
+        self.history_cur = 0
         self._history_idx = -1
         entry.set_text("")
         self._append_log(f"PyMOL> {text}\n")
         self._run_cmd(text)
 
     def _on_cli_key_pressed(self, _ctrl, keyval, _keycode, _state):
+        if keyval == Gdk.KEY_Tab:
+            st = self.cmd._parser.complete(self.cli_entry.get_text())
+            if st:
+                self.cli_entry.set_text(st)
+                self.cli_entry.set_position(-1)
+            return True
         if keyval == Gdk.KEY_Up and self.history:
             self._history_idx = min(self._history_idx + 1, len(self.history) - 1)
             self.cli_entry.set_text(self.history[self._history_idx])
@@ -440,35 +504,71 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         return False
 
     def _append_log(self, text: str):
+        if not text:
+            return
         end_iter = self.log_buf.get_end_iter()
         self.log_buf.insert(end_iter, text)
-        mark = self.log_buf.create_mark(None, self.log_buf.get_end_iter(), False)
-        self.log_view.scroll_to_mark(mark, 0.0, False, 0.0, 0.0)
+        line_count = self.log_buf.get_line_count()
+        if line_count > _MAX_LOG_LINES:
+            excess = line_count - _MAX_LOG_LINES
+            ok, cut_iter = self.log_buf.get_iter_at_line(excess)
+            if ok:
+                self.log_buf.delete(self.log_buf.get_start_iter(), cut_iter)
+        self.log_buf.move_mark(self._log_end_mark, self.log_buf.get_end_iter())
+        self.log_view.scroll_to_mark(self._log_end_mark, 0.0, False, 0.0, 0.0)
 
     def _update_feedback(self):
         try:
             feedback = self.cmd._get_feedback()
-            if feedback:
+            has_feedback = bool(feedback)
+            if has_feedback:
                 self._append_log("".join(feedback))
+
             prog = self.cmd.get_progress()
-            if prog >= 0:
-                self.progress_box.set_visible(True)
+            in_progress = prog >= 0
+            was_in_progress = self._progress_visible
+            if in_progress != was_in_progress:
+                self._progress_visible = in_progress
+                self.progress_box.set_visible(in_progress)
+            if in_progress:
                 self.progress_bar.set_fraction(max(0.0, min(1.0, prog)))
+
+            if self.menu_controller is not None:
+                self.menu_controller.sync_setting_updates()
+
+            if has_feedback or in_progress or was_in_progress:
+                self._telemetry_idle_ticks = 0
+                self._refresh_header_telemetry(force=True)
             else:
-                self.progress_box.set_visible(False)
-            self._refresh_header_telemetry()
-        except Exception:
-            pass
+                self._telemetry_idle_ticks += 1
+                if self._telemetry_idle_ticks >= 5:
+                    self._telemetry_idle_ticks = 0
+                    self._refresh_header_telemetry(force=False)
+        except Exception as exc:
+            print(f"Plugin initialization warning: {exc}")
         return GLib.SOURCE_CONTINUE
 
-    def _refresh_header_telemetry(self):
+    def _refresh_header_telemetry(self, force: bool = False):
         try:
             objs = self.cmd.get_names("objects")
-            n_atoms = self.cmd.count_atoms("all")
-            self.empty_status.set_visible(len(objs) == 0)
-            self.window_title.set_subtitle(f"{n_atoms:,} atoms · {len(objs)} object(s)")
-        except Exception:
-            pass
+            if not force and objs == self._last_obj_names:
+                return
+            self._last_obj_names = list(objs)
+            n_objs = len(objs)
+            n_atoms = self.cmd.count_atoms("all") if n_objs > 0 else 0
+            telemetry = (n_atoms, n_objs)
+            if telemetry != self._last_telemetry:
+                self._last_telemetry = telemetry
+                self.empty_status.set_visible(n_objs == 0)
+                self.window_title.set_subtitle(f"{n_atoms:,} atoms · {n_objs} object(s)")
+        except Exception as exc:
+            print(f"Plugin initialization warning: {exc}")
+
+    def load_dialog(self, fname, **kwargs):
+        file_dialogs.load_dialog(self, fname, **kwargs)
+        self._refresh_header_telemetry(force=True)
+        if self.menu_controller is not None:
+            self.menu_controller.refresh_recent_menu()
 
     def file_open(self):
         dialog = Gtk.FileDialog(title="Open Structure or Session")
@@ -481,11 +581,20 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             return
         path = gfile.get_path()
         if path:
-            self.cmd.load(path, async_=1)
-            self.window_title.set_title(gfile.get_basename())
-            self.show_toast(f"Loaded {gfile.get_basename()}")
-            self._refresh_header_telemetry()
-            self.viewport.queue_draw()
+            self.load_dialog(path)
+
+    def file_fetch_pdb(self):
+        file_dialogs.file_fetch_pdb(self)
+
+    def show_fetch_dialog(self):
+        self.file_fetch_pdb()
+
+    def session_save(self):
+        if self._current_session_path:
+            self.cmd.save(self._current_session_path)
+            self.show_toast(f"Saved {os.path.basename(self._current_session_path)}")
+        else:
+            self.session_save_as()
 
     def session_save_as(self):
         dialog = Gtk.FileDialog(title="Save PyMOL Session", initial_name="session.pse")
@@ -498,8 +607,179 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             return
         path = gfile.get_path()
         if path:
+            self._current_session_path = path
             self.cmd.save(path)
+            self.recent_filenames_add(path)
+            if self.menu_controller is not None:
+                self.menu_controller.refresh_recent_menu()
             self.show_toast(f"Saved {gfile.get_basename()}")
+
+    def file_save(self):
+        file_dialogs.file_save(self)
+
+    def file_save_map(self):
+        file_dialogs.file_save_map(self)
+
+    def file_save_aln(self):
+        file_dialogs.file_save_aln(self)
+
+    def file_save_wrl(self):
+        file_dialogs.file_save_format(self, "wrl", "Export VRML 2")
+
+    def file_save_dae(self):
+        file_dialogs.file_save_format(self, "dae", "Export COLLADA")
+
+    def file_save_glb(self):
+        file_dialogs.file_save_format(self, "glb", "Export GLB")
+
+    def file_save_gltf(self):
+        file_dialogs.file_save_format(self, "gltf", "Export GLTF")
+
+    def file_save_pov(self):
+        file_dialogs.file_save_format(self, "pov", "Export POV-Ray")
+
+    def file_save_stl(self):
+        file_dialogs.file_save_format(self, "stl", "Export STL")
+
+    def file_save_usda(self):
+        file_dialogs.file_save_format(self, "usda", "Export USDA")
+
+    def file_save_usdz(self):
+        file_dialogs.file_save_format(self, "usdz", "Export USDZ")
+
+    def file_save_mpeg(self):
+        show_movie_export_dialog(self, self.cmd, fmt="mp4")
+
+    def file_save_mov(self):
+        show_movie_export_dialog(self, self.cmd, fmt="mov")
+
+    def edit_pymolrc(self):
+        rc_path = os.path.expanduser("~/.pymolrc")
+        open_text_editor(self, self.cmd, filepath=rc_path)
+
+    def settings_edit_all_dialog(self):
+        show_advanced_settings_dialog(self, self.cmd)
+
+    def shortcut_menu_edit_dialog(self):
+        show_shortcut_menu_dialog(self, self.cmd)
+
+    def scene_panel_dialog(self):
+        show_scene_panel_dialog(self, self.cmd, on_refresh_viewport=self.viewport.queue_draw)
+
+    def scene_panel_menu_dialog(self):
+        self.scene_panel_dialog()
+
+    def edit_colors_dialog(self):
+        dlg = Gtk.ColorDialog(title="Background Color")
+        dlg.choose_rgba(
+            self,
+            None,
+            None,
+            lambda d, r: self._on_bg_color_chosen(d, r),
+        )
+
+    def _on_bg_color_chosen(self, dlg, res):
+        try:
+            rgba = dlg.choose_rgba_finish(res)
+        except Exception:
+            return
+        self.cmd.set_color("_custom_bg", [rgba.red, rgba.green, rgba.blue])
+        self.cmd.bg_color("_custom_bg")
+        self.viewport.queue_draw()
+
+    def properties_dialog(self, object_name=""):
+        show_properties_dialog(self, self.cmd, object_name=object_name)
+
+    def file_save_mpng(self):
+        fdlg = Gtk.FileDialog(title="Export Movie PNG Frames", initial_name="frame_.png")
+
+        def _done(d, res):
+            try:
+                gf = d.save_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                prefix = path[:-4] if path.lower().endswith(".png") else path
+                self.cmd.mpng(prefix)
+                self.show_toast("Exporting PNG frames…")
+
+        fdlg.save(self, None, _done)
+
+    def _log_action(self, mode):
+        fdlg = Gtk.FileDialog(title=f"{mode.title()} Log File", initial_name="log.pml")
+
+        def _done(d, res):
+            try:
+                gf = d.save_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                getattr(self.cmd, f"log_{mode}")(path)
+                self.show_toast(f"Log {mode}: {os.path.basename(path)}")
+
+        if mode == "open":
+            fdlg.save(self, None, _done)
+        else:
+            fdlg.open(self, None, lambda d, r: _done_open(d, r))
+
+        def _done_open(d, res):
+            try:
+                gf = d.open_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                getattr(self.cmd, f"log_{mode}")(path)
+                self.show_toast(f"Log {mode}: {os.path.basename(path)}")
+
+    def log_open(self):
+        self._log_action("open")
+
+    def log_resume(self):
+        self._log_action("resume")
+
+    def log_append(self):
+        self._log_action("append")
+
+    def file_run(self):
+        fdlg = Gtk.FileDialog(title="Run PyMOL / Python Script")
+
+        def _done(d, res):
+            try:
+                gf = d.open_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                self.load_dialog(path)
+
+        fdlg.open(self, None, _done)
+
+    def cd_dialog(self):
+        fdlg = Gtk.FileDialog(title="Select Working Directory")
+
+        def _done(d, res):
+            try:
+                gf = d.select_folder_finish(res)
+            except GLib.Error:
+                return
+            path = gf.get_path()
+            if path:
+                self.initialdir = path
+                self.cmd.cd(path, quiet=0)
+                self.show_toast(f"Working dir: {path}")
+
+        fdlg.select_folder(self, None, _done)
+
+    def confirm_quit(self):
+        dlg = Adw.AlertDialog(heading="Quit PyMOL-GTK?", body="Any unsaved session changes will be lost.")
+        dlg.add_response("cancel", "Cancel")
+        dlg.add_response("quit", "Quit")
+        dlg.set_response_appearance("quit", Adw.ResponseAppearance.DESTRUCTIVE)
+        dlg.connect("response", lambda _d, r: self.close() if r == "quit" else None)
+        dlg.present(self)
 
     def file_save_png(self):
         dialog = Gtk.FileDialog(title="Export Rendered PNG", initial_name="render.png")
@@ -533,58 +813,40 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                 self.show_toast("Copied viewport image to clipboard")
         self._call_with_opengl_context(_do_copy)
 
-    def show_fetch_dialog(self):
-        dlg = Adw.Dialog(title="Fetch Structure", content_width=400)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        box.set_margin_start(18)
-        box.set_margin_end(18)
-        box.set_margin_top(18)
-        box.set_margin_bottom(18)
+    def command_get(self):
+        return self.cli_entry.get_text()
 
-        group = Adw.PreferencesGroup(title="Protein Data Bank / AlphaFold")
-        entry_row = Adw.EntryRow(title="Structure ID (e.g. 1UBQ)")
-        group.add(entry_row)
-        box.append(group)
+    def command_set(self, v):
+        self.cli_entry.set_text(v)
 
-        btn_fetch = Gtk.Button(label="Fetch Structure")
-        btn_fetch.add_css_class("suggested-action")
-        btn_fetch.add_css_class("pill")
-
-        def _submit(*_args):
-            pdb_id = entry_row.get_text().strip()
-            if pdb_id:
-                dlg.close()
-                self._run_cmd(f"fetch {pdb_id}, async=1")
-                self.window_title.set_title(pdb_id.upper())
-                self.show_toast(f"Fetching {pdb_id.upper()}…")
-
-        entry_row.connect("entry-activated", _submit)
-        btn_fetch.connect("clicked", _submit)
-        box.append(btn_fetch)
-
-        tv = Adw.ToolbarView()
-        tv.add_top_bar(Adw.HeaderBar())
-        tv.set_content(box)
-        dlg.set_child(tv)
-        dlg.present(self)
+    def command_set_cursor(self, i):
+        self.cli_entry.set_position(i)
 
     def pymolviewport(self, width=-1, height=-1, _self=None):
         if width > 0 and height > 0:
             self.set_default_size(int(width), int(height))
 
     def toggle_fullscreen(self, toggle=-1, _self=None):
+        if isinstance(toggle, str):
+            toggle = 1 if toggle.lower() in ("1", "on", "true", "yes") else 0
         if toggle == 1 or (toggle == -1 and not self.is_fullscreen()):
             self.fullscreen()
         else:
             self.unfullscreen()
 
     def window_cmd(self, action, x=0, y=0, width=0, height=0):
-        if action == "show":
-            self.present()
-        elif action == "hide":
+        if action in (0, "hide"):
             self.set_visible(False)
-        elif action == "size" and width > 0 and height > 0:
+        elif action in (1, "show", 7, "focus"):
+            self.present()
+        elif action in (3, "size") and x > 0 and y > 0:
+            self.set_default_size(int(x), int(y))
+        elif action in (4, "box") and width > 0 and height > 0:
             self.set_default_size(int(width), int(height))
+        elif action in (5, "maximize"):
+            self.maximize()
+        elif action in (6, "fit"):
+            self.unmaximize()
 
     def show_shortcuts(self):
         win = Gtk.ShortcutsWindow(transient_for=self)
@@ -606,7 +868,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def show_about(self):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
-            version="3.1.0-gtk4",
+            version="0.0.1",
             developer_name="Antux912012 (Community Maintainer)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
@@ -625,8 +887,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self._feedback_timer = 0
         try:
             self.viewport.pymol.stop()
-        except Exception:
-            pass
+        except Exception as exc:
+            print(f"Plugin initialization warning: {exc}")
         return False
 
 

@@ -8,13 +8,16 @@ import sys
 import os
 import importlib
 
-from pymol.Qt import QtCore, QtWidgets
-from pymol.Qt.utils import loadUi, AsyncFunc, MainThreadCaller
+from pymol import plugins as _pymol_plugins
 
-getOpenFileNames = QtWidgets.QFileDialog.getOpenFileNames
+if not _pymol_plugins.HAVE_GTK or _pymol_plugins.HAVE_QT:
+    from pymol.Qt import QtCore, QtWidgets
+    from pymol.Qt.utils import loadUi, AsyncFunc, MainThreadCaller
+
+    getOpenFileNames = QtWidgets.QFileDialog.getOpenFileNames
+    from .qtwidgets import ResizableMessageBox as QMessageBox
 
 from . import electrostatics
-from .qtwidgets import ResizableMessageBox as QMessageBox
 
 
 class SilentAbort(Exception):
@@ -446,5 +449,10 @@ def load_apbs_in(form, filename, contents=''):
 
 
 def __init_plugin__(app=None):
-    from pymol.plugins import addmenuitemqt as addmenuitem
-    addmenuitem('APBS Electrostatics', dialog)
+    from pymol import plugins
+    if plugins.HAVE_GTK:
+        from . import gtk_apbs
+        plugins.addmenuitemgtk('APBS Electrostatics', gtk_apbs.show_apbs_dialog)
+    else:
+        from pymol.plugins import addmenuitemqt as addmenuitem
+        addmenuitem('APBS Electrostatics', dialog)
