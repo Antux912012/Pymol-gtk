@@ -1,0 +1,66 @@
+# Maintainer: Antonio De Gaetano <antux912012@users.noreply.github.com>
+pkgname=pymol-gtk
+pkgver=0.0.4
+pkgrel=1
+pkgdesc="Unofficial community GTK4/Libadwaita port of Open-Source PyMOL for GNOME (zero Qt/KDE)"
+arch=('x86_64')
+url="https://github.com/Antux912012/Pymol-gtk"
+license=('custom:PyMOL' 'BSD-3-Clause')
+depends=(
+  'python'
+  'python-numpy'
+  'python-gobject'
+  'gtk4'
+  'libadwaita'
+  'gtksourceview5'
+  'libepoxy'
+  'glew'
+  'glm'
+  'freetype2'
+  'libpng'
+  'libxml2'
+)
+makedepends=(
+  'cmake'
+  'ninja'
+  'python-build'
+  'python-installer'
+  'python-setuptools'
+  'python-wheel'
+  'msgpack-cxx'
+  'nlohmann-json'
+  'mmtf-cpp'
+)
+provides=('pymol-gtk')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "${srcdir}/Pymol-gtk-${pkgver}"
+  python -m build --wheel --no-isolation \
+    -C--global-option=build_ext \
+    --config-setting json=True \
+    --config-setting vmd-plugins=False
+}
+
+package() {
+  cd "${srcdir}/Pymol-gtk-${pkgver}"
+  python -m installer --destdir="${pkgdir}" dist/*.whl
+
+  install -Dm755 flatpak/pymol-gtk-launcher "${pkgdir}/usr/bin/pymol-gtk"
+  sed -i 's|/app/lib/python3\.\*/site-packages|/usr/lib/python3.*/site-packages|g' "${pkgdir}/usr/bin/pymol-gtk"
+
+  install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop \
+    "${pkgdir}/usr/share/applications/io.github.antux912012.PyMOLGTK.desktop"
+  install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml \
+    "${pkgdir}/usr/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml"
+
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.PyMOLGTK.png"
+  done
+
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 LICENSE.packaging "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE.packaging"
+  install -Dm644 NOTICE "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
+}

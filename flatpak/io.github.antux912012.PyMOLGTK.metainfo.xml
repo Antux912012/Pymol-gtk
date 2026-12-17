@@ -47,6 +47,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.4" date="2026-12-17" type="stable">
+      <description>
+        <p>Adds classic PyMOL Objects and Layers panel (A/S/H/L/C with Left/Right preference), Preferences custom command shortcuts, first-opening Guided Tour and in-app Commands Manual, built-in local MCP server for AI assistants, and async PDB fetch + DMA-BUF GPU synchronization fixes.</p>
+      </description>
+    </release>
     <release version="0.0.3" date="2026-12-17" type="stable">
       <description>
         <p>Adds custom molecular lattice GNOME HIG icons, About dialog upstream/maintainer links, save-before-closing prompt, tabbed workspaces with Side-by-Side Comparison (grid_mode + Align/Super/CEAlign RMSD), bi-directional Sequence Viewer Strip, global session Undo/Redo, crash auto-recovery, colorblind-safe and AlphaFold pLDDT palettes, 1-click binding-site focus, non-blocking Render Studio, scrollable Wizard inspector, and reproducible .pml export.</p>
