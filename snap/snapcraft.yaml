@@ -16,7 +16,6 @@ description: |
 adopt-info: pymol-gtk
 grade: stable
 confinement: strict
-license: BSD-3-Clause
 icon: snap/gui/pymol-gtk.png
 contact: https://github.com/Antux912012/Pymol-gtk/issues
 issues: https://github.com/Antux912012/Pymol-gtk/issues

@@ -21,6 +21,7 @@ from pymol._gui import PyMOLDesktopGUI
 from . import file_dialogs
 from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_settings_dialog
 from .builder import BuilderPanel
+from .command_palette import show_command_palette
 from .managergui_gtk import show_plugin_manager_dialog
 from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
@@ -31,6 +32,7 @@ from .pymol_gl_viewport import PyMOLGLViewport
 from .scene_bin_gui import SceneBinWidget, show_scene_panel_dialog
 from .shortcut_menu_gui import show_shortcut_menu_dialog
 from .TextEditor import open_text_editor
+from .tour_and_docs import build_guided_tour_card, show_command_reference
 from .volume import VolumePanel
 
 APP_ID = "io.github.antux912012.PyMOLGTK"
@@ -144,6 +146,14 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         render_btn.set_popover(self._build_render_popover())
         header.pack_end(render_btn)
 
+        style_btn = Gtk.MenuButton(icon_name="applications-graphics-symbolic", tooltip_text="Quick Style & Background")
+        style_btn.set_popover(self._build_style_popover())
+        header.pack_end(style_btn)
+
+        btn_palette = Gtk.Button(icon_name="system-search-symbolic", tooltip_text="Command Palette (Ctrl+K)")
+        btn_palette.connect("clicked", lambda _b: self.show_command_palette())
+        header.pack_end(btn_palette)
+
         self.btn_cmd_toggle = Gtk.ToggleButton(
             icon_name="utilities-terminal-symbolic",
             tooltip_text="Toggle Command & Output Drawer (F9)",
@@ -186,6 +196,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         self.empty_status = self._build_empty_status()
         overlay.add_overlay(self.empty_status)
+        self.tour_card = build_guided_tour_card(self)
+        overlay.add_overlay(self.tour_card)
         self.paned.set_start_child(overlay)
 
         # Now that self.cmd is initialized, populate utility sidebar
@@ -241,9 +253,14 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         btn_demo.add_css_class("pill")
         btn_demo.connect("clicked", lambda _b: self._run_cmd("fetch 1ubq, async=0; as cartoon; util.cbc"))
 
+        btn_tour = Gtk.Button(label="Take a Tour…")
+        btn_tour.add_css_class("pill")
+        btn_tour.connect("clicked", lambda _b: self.tour_card.start_tour())
+
         btn_box.append(btn_fetch)
         btn_box.append(btn_open)
         btn_box.append(btn_demo)
+        btn_box.append(btn_tour)
         status.set_child(btn_box)
         return status
 
@@ -278,18 +295,20 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         mov_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         mov_grp.add_css_class("linked")
-        for lbl, tip, cmd_s in [
-            ("|<", "Rewind movie", "rewind"),
-            ("<", "Previous frame", "backward"),
-            ("Stop", "Stop movie", "mstop"),
-            ("Play", "Play movie", "mplay"),
-            (">", "Next frame", "forward"),
-            (">|", "Last frame", "ending"),
-            ("MClear", "Clear movie cache", "mclear"),
+        for icon, tip, cmd_s in [
+            ("media-skip-backward-symbolic", "Rewind movie", "rewind"),
+            ("media-seek-backward-symbolic", "Previous frame", "backward"),
+            ("media-playback-stop-symbolic", "Stop movie", "mstop"),
+            ("media-playback-start-symbolic", "Play movie", "mplay"),
+            ("media-seek-forward-symbolic", "Next frame", "forward"),
+            ("media-skip-forward-symbolic", "Last frame", "ending"),
         ]:
-            b = Gtk.Button(label=lbl, tooltip_text=tip)
+            b = Gtk.Button(icon_name=icon, tooltip_text=tip)
             b.connect("clicked", lambda _b, s=cmd_s: self._run_cmd(s))
             mov_grp.append(b)
+        b_mclear = Gtk.Button(label="MClear", tooltip_text="Clear movie cache")
+        b_mclear.connect("clicked", lambda _b: self._run_cmd("mclear"))
+        mov_grp.append(b_mclear)
         qa_bar.append(mov_grp)
 
         qa_scroll.set_child(qa_bar)
@@ -319,7 +338,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         prompt_lbl = Gtk.Label(label="PyMOL>")
         prompt_lbl.add_css_class("pymol-cli")
         prompt_lbl.add_css_class("dim-label")
-        self.cli_entry = Gtk.Entry(hexpand=True, placeholder_text="Enter PyMOL command (e.g. fetch 1ubq; as cartoon)…")
+        self.cli_entry = Gtk.Entry(hexpand=True, placeholder_text="Enter PyMOL command (Ctrl+K for Command Palette, Tab to complete)…")
+        self.cli_entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "system-search-symbolic")
+        self.cli_entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Open Command Palette (Ctrl+K)")
+        self.cli_entry.connect("icon-press", lambda *_a: self.show_command_palette())
         self.cli_entry.add_css_class("pymol-cli")
         self.cli_entry.connect("activate", self._on_cli_activate)
 
@@ -331,6 +353,73 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         cli_row.append(self.cli_entry)
         box.append(cli_row)
         return box
+
+    def _build_style_popover(self) -> Gtk.Popover:
+        pop = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(12)
+        box.set_margin_bottom(12)
+        box.set_size_request(310, -1)
+
+        title = Gtk.Label(label="Quick Style & Background", xalign=0)
+        title.add_css_class("heading")
+        box.append(title)
+
+        target_dd = Gtk.DropDown.new_from_strings(["all"])
+        targets_ref = ["all"]
+
+        def _refresh_targets(*_a):
+            items = ["all"]
+            try:
+                if "sele" in self.cmd.get_names("selections"):
+                    items.append("sele")
+                items.extend(self.cmd.get_names("public_objects"))
+            except Exception:
+                pass
+            targets_ref[:] = items
+            target_dd.set_model(Gtk.StringList.new(items))
+
+        def _cur_target():
+            idx = target_dd.get_selected()
+            return targets_ref[idx] if 0 <= idx < len(targets_ref) else "all"
+
+        box.append(target_dd)
+
+        rep_flow = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=3, homogeneous=True, selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
+        for lbl, rep in [("Cartoon", "cartoon"), ("Sticks", "sticks"), ("Spheres", "spheres"), ("Surface", "surface"), ("Lines", "lines"), ("Ribbon", "ribbon")]:
+            b = Gtk.Button(label=lbl)
+            b.connect("clicked", lambda _b, r=rep: self._run_cmd(f"as {r}, {_cur_target()}"))
+            rep_flow.append(b)
+        box.append(rep_flow)
+
+        col_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        col_row.add_css_class("linked")
+        for lbl, fn in [
+            ("Chain", lambda t: f"util.cbc {t}"),
+            ("Element", lambda t: f"util.cbaw {t}"),
+            ("Rainbow", lambda t: f"spectrum count, rainbow, {t}"),
+            ("B-Factor", lambda t: f"spectrum b, blue_white_red, {t}"),
+        ]:
+            b = Gtk.Button(label=lbl)
+            b.set_hexpand(True)
+            b.connect("clicked", lambda _b, f=fn: self._run_cmd(f(_cur_target())))
+            col_row.append(b)
+        box.append(col_row)
+
+        bg_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        bg_row.add_css_class("linked")
+        for lbl, col in [("Black BG", "black"), ("White BG", "white"), ("Gray BG", "grey50")]:
+            b = Gtk.Button(label=lbl)
+            b.set_hexpand(True)
+            b.connect("clicked", lambda _b, c=col: self._run_cmd(f"bg_color {c}"))
+            bg_row.append(b)
+        box.append(bg_row)
+
+        pop.connect("show", _refresh_targets)
+        pop.set_child(box)
+        return pop
 
     def _get_view_cmd(self):
         try:
@@ -431,6 +520,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         menu.append_section(None, sec1)
 
         sec2 = Gio.Menu()
+        sec2.append("Guided Tour…", "win.guided_tour")
+        sec2.append("Command Palette…", "win.command_palette")
+        sec2.append("Command Reference…", "win.command_reference")
         sec2.append("Keyboard Shortcuts", "win.shortcuts")
         sec2.append("About PyMOL-GTK", "win.about")
         menu.append_section(None, sec2)
@@ -455,6 +547,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "toggle_drawer": lambda *_: self.btn_drawer_toggle.set_active(not self.btn_drawer_toggle.get_active()),
             "toggle_cmd": lambda *_: self.btn_cmd_toggle.set_active(not self.btn_cmd_toggle.get_active()),
             "focus_cli": lambda *_: self._focus_cli(),
+            "command_palette": lambda *_: self.show_command_palette(),
+            "command_reference": lambda *_: self.show_command_reference(),
+            "guided_tour": lambda *_: self.tour_card.start_tour(),
             "shortcuts": lambda *_: self.show_shortcuts(),
             "about": lambda *_: self.show_about(),
         }
@@ -471,6 +566,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "win.toggle_drawer": ["F8", "<Control>b"],
             "win.toggle_cmd": ["F9", "<Control>grave"],
             "win.focus_cli": ["<Control>l", "slash"],
+            "win.command_palette": ["<Control>k"],
+            "win.command_reference": ["F1"],
             "win.shortcuts": ["<Control>question"],
         }
         for act_name, keys in accels.items():
@@ -562,7 +659,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._append_log(f"PyMOL> {text}\n")
         self._run_cmd(text)
 
-    def _on_cli_key_pressed(self, _ctrl, keyval, _keycode, _state):
+    def _on_cli_key_pressed(self, _ctrl, keyval, _keycode, state):
         if keyval == Gdk.KEY_Tab:
             st = self.cmd._parser.complete(self.cli_entry.get_text())
             if st:
@@ -646,7 +743,13 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             if telemetry != self._last_telemetry:
                 self._last_telemetry = telemetry
                 self.empty_status.set_visible(n_objs == 0)
-                self.window_title.set_subtitle(f"{n_atoms:,} atoms · {n_objs} object(s)")
+                obj_word = "object" if n_objs == 1 else "objects"
+                subtitle = f"{n_atoms:,} atoms · {n_objs} {obj_word}"
+                if "sele" in self.cmd.get_names("selections"):
+                    n_sel = self.cmd.count_atoms("sele")
+                    if n_sel > 0:
+                        subtitle += f" · {n_sel:,} selected"
+                self.window_title.set_subtitle(subtitle)
         except Exception as exc:
             print(f"Plugin initialization warning: {exc}")
 
@@ -983,6 +1086,22 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.maximize()
         elif action in (6, "fit"):
             self.unmaximize()
+
+    def show_command_palette(self):
+        def _insert(text):
+            self._focus_cli()
+            self.cli_entry.set_text(text)
+            self.cli_entry.set_position(-1)
+
+        show_command_palette(self, self.cmd, _insert, self._run_cmd)
+
+    def show_command_reference(self):
+        def _insert(text):
+            self._focus_cli()
+            self.cli_entry.set_text(text)
+            self.cli_entry.set_position(-1)
+
+        show_command_reference(self, self.cmd, _insert, self._run_cmd)
 
     def show_shortcuts(self):
         win = Gtk.ShortcutsWindow(transient_for=self)
