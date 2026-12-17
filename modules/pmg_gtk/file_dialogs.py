@@ -2,8 +2,8 @@
 """Portal-native Gtk.FileDialog and Libadwaita Adw.Dialog wrappers for PyMOL-GTK."""
 
 import os
+import re
 import threading
-import urllib.request
 
 import gi
 
@@ -170,15 +170,16 @@ def load_traj_dialog(parent, filename):
 
     def _run(_btn):
         obj = names[combo_obj.get_selected()]
-        cmd_str = "set defer_builds_mode, 3\n" if sw_defer.get_active() else ""
-        cmd_str += (
-            f"load_traj {filename}, {obj}, 1, "
-            f"start={int(spin_start.get_value())}, "
-            f"stop={int(spin_stop.get_value())}, "
-            f"interval={int(spin_interval.get_value())}"
-        )
+        start = int(spin_start.get_value())
+        stop = int(spin_stop.get_value())
+        interval = int(spin_interval.get_value())
+        defer = sw_defer.get_active()
         dlg.close()
-        parent._run_cmd(cmd_str)
+        if defer:
+            parent.cmd.set("defer_builds_mode", 3)
+        parent.cmd.load_traj(filename, obj, 1, start=start, stop=stop, interval=interval)
+        parent._refresh_header_telemetry(force=True)
+        parent.viewport.queue_draw()
 
     btn_ok.connect("clicked", _run)
     dlg.present(parent)
@@ -314,25 +315,39 @@ def file_fetch_pdb(parent):
 
     def _run(*_args):
         code = entry_code.get_text().strip()
-        if not code:
+        if not code or not re.match(r"^[A-Za-z0-9_-]+$", code):
+            _show_error(parent, "Invalid ID", "Structure ID must contain only letters, digits, hyphens, or underscores.")
             return
         name = entry_name.get_text().strip() or code
+        if not re.match(r"^[A-Za-z0-9_.-]+$", name):
+            _show_error(parent, "Invalid Object Name", "Object name contains unsupported characters.")
+            return
         ftype = types[combo_type.get_selected()]
         chain = entry_chain.get_text().strip()
-        assembly = entry_assembly.get_text().strip()
+        assembly_raw = entry_assembly.get_text().strip()
+        assembly_val = int(assembly_raw) if assembly_raw.isdigit() else 0
         async_val = 1 if sw_async.get_active() else 0
         also_2fofc = sw_2fofc.get_active()
         also_fofc = sw_fofc.get_active()
         dlg.close()
-        code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 else code
-        extra = f", assembly={assembly}" if assembly else ""
-        parent._run_cmd(f"fetch {code_arg}, {name}, type={ftype}{extra}, async={async_val}")
-        if also_2fofc:
-            parent._run_cmd(f"fetch {code}, {name}_2fofc, type=2fofc, async={async_val}")
-        if also_fofc:
-            parent._run_cmd(f"fetch {code}, {name}_fofc, type=fofc, async={async_val}")
+
+        if code.upper().startswith("AF-"):
+            url = f"https://alphafold.ebi.ac.uk/files/{code.upper()}-model_v4.cif"
+            parent.cmd.load(url, name, async_=async_val)
+        else:
+            code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 and chain.isalnum() else code
+            kwargs = {"type": ftype, "async_": async_val}
+            if assembly_val > 0:
+                kwargs["assembly"] = assembly_val
+            parent.cmd.fetch(code_arg, name, **kwargs)
+            if also_2fofc:
+                parent.cmd.fetch(code, f"{name}_2fofc", type="2fofc", async_=async_val)
+            if also_fofc:
+                parent.cmd.fetch(code, f"{name}_fofc", type="fofc", async_=async_val)
         parent.window_title.set_title(code.upper())
         parent.show_toast(f"Fetching {code.upper()}…")
+        parent._refresh_header_telemetry(force=True)
+        parent.viewport.queue_draw()
 
     entry_code.connect("entry-activated", _run)
     btn_ok.connect("clicked", _run)

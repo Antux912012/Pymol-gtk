@@ -167,7 +167,8 @@ class PyMOLGLViewport(Gtk.Widget):
             return GLib.SOURCE_CONTINUE
         if not self.get_mapped():
             if self._idle_interval_ms != self._IDLE_SLOW_MS:
-                self._set_idle_interval(self._IDLE_SLOW_MS)
+                self._idle_source_id = GLib.timeout_add(self._IDLE_SLOW_MS, self._pymol_process)
+                self._idle_interval_ms = self._IDLE_SLOW_MS
                 return GLib.SOURCE_REMOVE
             return GLib.SOURCE_CONTINUE
         try:
@@ -183,7 +184,8 @@ class PyMOLGLViewport(Gtk.Widget):
                     self._idle_miss_count >= self._IDLE_BACKOFF_TICKS
                     and self._idle_interval_ms != self._IDLE_SLOW_MS
                 ):
-                    self._set_idle_interval(self._IDLE_SLOW_MS)
+                    self._idle_source_id = GLib.timeout_add(self._IDLE_SLOW_MS, self._pymol_process)
+                    self._idle_interval_ms = self._IDLE_SLOW_MS
                     return GLib.SOURCE_REMOVE
         except Exception:
             pass
@@ -358,11 +360,12 @@ class PyMOLGLViewport(Gtk.Widget):
         delta = scale / self._pinch_last_scale
         self._pinch_last_scale = scale
         try:
-            view = list(self.cmd.get_view())
-            if abs(delta - 1.0) > 1e-4:
-                view[11] /= delta
-                self.cmd.set_view(view)
-                self.queue_draw()
+            with self:
+                view = list(self.cmd.get_view())
+                if abs(delta - 1.0) > 1e-4:
+                    view[11] /= delta
+                    self.cmd.set_view(view)
+            self.queue_draw()
         except Exception:
             pass
 
@@ -371,7 +374,8 @@ class PyMOLGLViewport(Gtk.Widget):
         self._pinch_last_angle = angle
         if abs(deg) > 0.05:
             try:
-                self.cmd.turn("z", -deg)
+                with self:
+                    self.cmd.turn("z", -deg)
                 self.queue_draw()
             except Exception:
                 pass

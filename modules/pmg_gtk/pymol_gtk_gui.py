@@ -72,6 +72,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.history_cur = 0
         self._history_idx = -1
         self._main_thread = threading.current_thread()
+        self._closing = False
         self._feedback_timer = 0
         self._last_telemetry = None
         self._last_obj_names = None
@@ -390,21 +391,21 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         rep_flow = Gtk.FlowBox(max_children_per_line=3, min_children_per_line=3, homogeneous=True, selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
         for lbl, rep in [("Cartoon", "cartoon"), ("Sticks", "sticks"), ("Spheres", "spheres"), ("Surface", "surface"), ("Lines", "lines"), ("Ribbon", "ribbon")]:
             b = Gtk.Button(label=lbl)
-            b.connect("clicked", lambda _b, r=rep: self._run_cmd(f"as {r}, {_cur_target()}"))
+            b.connect("clicked", lambda _b, r=rep: (self.cmd.as_(r, _cur_target()), self.viewport.queue_draw()))
             rep_flow.append(b)
         box.append(rep_flow)
 
         col_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         col_row.add_css_class("linked")
         for lbl, fn in [
-            ("Chain", lambda t: f"util.cbc {t}"),
-            ("Element", lambda t: f"util.cbaw {t}"),
-            ("Rainbow", lambda t: f"spectrum count, rainbow, {t}"),
-            ("B-Factor", lambda t: f"spectrum b, blue_white_red, {t}"),
+            ("Chain", lambda t: self.cmd.util.cbc(t)),
+            ("Element", lambda t: self.cmd.util.cbaw(t)),
+            ("Rainbow", lambda t: self.cmd.spectrum("count", "rainbow", t)),
+            ("B-Factor", lambda t: self.cmd.spectrum("b", "blue_white_red", t)),
         ]:
             b = Gtk.Button(label=lbl)
             b.set_hexpand(True)
-            b.connect("clicked", lambda _b, f=fn: self._run_cmd(f(_cur_target())))
+            b.connect("clicked", lambda _b, f=fn: (f(_cur_target()), self.viewport.queue_draw()))
             col_row.append(b)
         box.append(col_row)
 
@@ -413,7 +414,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         for lbl, col in [("Black BG", "black"), ("White BG", "white"), ("Gray BG", "grey50")]:
             b = Gtk.Button(label=lbl)
             b.set_hexpand(True)
-            b.connect("clicked", lambda _b, c=col: self._run_cmd(f"bg_color {c}"))
+            b.connect("clicked", lambda _b, c=col: (self.cmd.bg_color(c), self.viewport.queue_draw()))
             bg_row.append(b)
         box.append(bg_row)
 
@@ -597,6 +598,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.menudict["Plugin"].append("Plugin Manager…", "win.plugin_manager")
 
     def _call_in_gui_thread(self, func, *args, **kwargs):
+        if self._closing:
+            return None
         if threading.current_thread() is self._main_thread:
             return func(*args, **kwargs)
         done = threading.Event()
@@ -604,7 +607,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         def _wrapper():
             try:
-                result["value"] = func(*args, **kwargs)
+                if not self._closing:
+                    result["value"] = func(*args, **kwargs)
             except BaseException as exc:
                 result["error"] = exc
             finally:
@@ -612,7 +616,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             return GLib.SOURCE_REMOVE
 
         GLib.idle_add(_wrapper)
-        done.wait()
+        if not done.wait(timeout=2.0):
+            return None
         if "error" in result:
             raise result["error"]
         return result.get("value")
@@ -983,7 +988,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                 if path.endswith((".py", ".pym")):
                     self.cmd.run(path)
                 else:
-                    self.cmd.do(f"@{path}")
+                    self.cmd.load(path, quiet=0)
                 self.viewport.queue_draw()
 
         fdlg.open(self, None, _done)
@@ -1033,6 +1038,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
     def _copy_image(self, _self=None):
         def _do_copy():
+            if self.viewport._egl is None:
+                return
             raw = self.viewport._egl.read_rgba_bytes()
             w = self.viewport._last_px_w
             h = self.viewport._last_px_h
@@ -1115,12 +1122,20 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def show_about(self):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
-            version="0.0.1",
+            version="0.0.2",
             developer_name="Antux912012 (Community Maintainer)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
+            license_type=Gtk.License.CUSTOM,
+            license=(
+                "Open-Source PyMOL License (LICENSE) & BSD-3-Clause (LICENSE.packaging).\n\n"
+                "NON-COMMERCIAL & SCIENTIFIC USE DISCLAIMER: Provided 'AS IS' without warranty of any kind. "
+                "Not intended for clinical, medical, or diagnostic use.\n\n"
+                "PRIVACY: Zero telemetry or analytics are collected. Structure fetching contacts external "
+                "public databases (wwPDB/RCSB/PDBe/PDBj/PubChem/AlphaFold DB) over HTTPS only when initiated by the user."
+            ),
             comments=(
-                "Unofficial community GTK4/Libadwaita port of Open-Source PyMOL.\n"
+                "Unofficial, non-commercial community GTK4/Libadwaita port of Open-Source PyMOL.\n"
                 "Not affiliated with, endorsed by, or supported by Schrodinger, LLC.\n"
                 "PyMOL is a trademark of Schrodinger, LLC."
             ),
@@ -1129,9 +1144,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         about.present(self)
 
     def _on_close_request(self, _win):
+        self._closing = True
         if self._feedback_timer:
             GLib.source_remove(self._feedback_timer)
-            self._feedback_timer = 0
+            self._closing = False
+        self._feedback_timer = 0
         try:
             self.viewport.pymol.stop()
         except Exception as exc:

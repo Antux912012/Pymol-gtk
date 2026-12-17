@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Full-featured Libadwaita Plugin Manager dialog for PyMOL-GTK."""
 
+from urllib.parse import urlsplit
+
 import gi
 
 gi.require_version("Adw", "1")
@@ -131,7 +133,10 @@ def show_plugin_manager_dialog(parent):
 
     def _on_install_url(_btn):
         entry = Gtk.Entry(placeholder_text="https://raw.githubusercontent.com/.../plugin.py")
-        alert = Adw.AlertDialog(heading="Install Plugin from URL", body="Enter the script or archive URL:")
+        alert = Adw.AlertDialog(
+            heading="Install Plugin from HTTPS URL",
+            body="Only install plugins from trusted sources. Installing a plugin executes Python code with application permissions.",
+        )
         alert.set_extra_child(entry)
         alert.add_response("cancel", "Cancel")
         alert.add_response("install", "Install")
@@ -140,6 +145,15 @@ def show_plugin_manager_dialog(parent):
         def _resp(_a, r):
             url = entry.get_text().strip()
             if r == "install" and url:
+                parsed = urlsplit(url)
+                if parsed.scheme != "https" or not parsed.netloc:
+                    err = Adw.AlertDialog(
+                        heading="Blocked URL",
+                        body="Only valid https:// URLs are permitted for remote plugin installation.",
+                    )
+                    err.add_response("ok", "OK")
+                    err.present(dlg)
+                    return
                 try:
                     fname = repository.fetchscript(url)
                     if fname:

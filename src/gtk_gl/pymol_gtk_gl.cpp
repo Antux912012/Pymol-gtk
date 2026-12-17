@@ -104,7 +104,11 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
   };
   EGLConfig config = nullptr;
   EGLint num_configs = 0;
-  eglChooseConfig(self->display, config_attribs, &config, 1, &num_configs);
+  if (!eglChooseConfig(self->display, config_attribs, &config, 1, &num_configs) ||
+      num_configs < 1 || config == nullptr) {
+    PyErr_SetString(PyExc_RuntimeError, "eglChooseConfig failed");
+    return -1;
+  }
 
   // Request OpenGL 3.3 Compatibility Profile first, fallback to default compat
   const EGLint compat_attribs[] = {
@@ -137,6 +141,10 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
 }
 
 PyObject *EGLCompatContext_make_current(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+  if (self->display == EGL_NO_DISPLAY || self->context == EGL_NO_CONTEXT) {
+    PyErr_SetString(PyExc_RuntimeError, "EGL context is not initialized");
+    return nullptr;
+  }
   if (eglGetCurrentContext() != self->context) {
     if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
       PyErr_SetString(PyExc_RuntimeError, "eglMakeCurrent failed");
@@ -159,12 +167,18 @@ PyObject *EGLCompatContext_done_current(EGLCompatContext *self, PyObject *Py_UNU
 }
 
 PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
+  if (self->display == EGL_NO_DISPLAY || self->context == EGL_NO_CONTEXT) {
+    PyErr_SetString(PyExc_RuntimeError, "EGL context is not initialized");
+    return nullptr;
+  }
   int w = 0, h = 0;
   if (!PyArg_ParseTuple(args, "ii", &w, &h)) {
     return nullptr;
   }
   if (w < 1) w = 1;
   if (h < 1) h = 1;
+  if (w > 16384) w = 16384;
+  if (h > 16384) h = 16384;
   if (w == self->width && h == self->height && self->fbo != 0) {
     Py_RETURN_NONE;
   }
@@ -223,8 +237,13 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
 }
 
 PyObject *read_pixels_to_pybytes(EGLCompatContext *self, GLenum format) {
-  if (self->fbo == 0 || self->width <= 0 || self->height <= 0) {
+  if (self->display == EGL_NO_DISPLAY || self->context == EGL_NO_CONTEXT ||
+      self->fbo == 0 || self->width <= 0 || self->height <= 0) {
     return PyBytes_FromStringAndSize("", 0);
+  }
+  if (self->width > (PY_SSIZE_T_MAX / 4) / self->height) {
+    PyErr_SetString(PyExc_OverflowError, "Framebuffer size exceeds Py_ssize_t");
+    return nullptr;
   }
   if (eglGetCurrentContext() != self->context) {
     if (!eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context)) {
@@ -312,14 +331,36 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
     return nullptr;
   }
   for (int i = 0; i < num_planes; ++i) {
-    PyList_SET_ITEM(py_fds, i, PyLong_FromLong(fds[i]));
-    PyList_SET_ITEM(py_strides, i, PyLong_FromLong(strides[i]));
-    PyList_SET_ITEM(py_offsets, i, PyLong_FromLong(offsets[i]));
+    PyObject *pfd = PyLong_FromLong(fds[i]);
+    PyObject *pstr = PyLong_FromLong(strides[i]);
+    PyObject *poff = PyLong_FromLong(offsets[i]);
+    if (!pfd || !pstr || !poff) {
+      Py_XDECREF(pfd);
+      Py_XDECREF(pstr);
+      Py_XDECREF(poff);
+      Py_DECREF(py_fds);
+      Py_DECREF(py_strides);
+      Py_DECREF(py_offsets);
+      for (int j = i; j < num_planes; ++j) {
+        if (fds[j] >= 0) close(fds[j]);
+      }
+      return nullptr;
+    }
+    PyList_SET_ITEM(py_fds, i, pfd);
+    PyList_SET_ITEM(py_strides, i, pstr);
+    PyList_SET_ITEM(py_offsets, i, poff);
   }
 
-  return Py_BuildValue("(NiiKNNi)", py_fds, self->width, self->height,
-                       static_cast<unsigned long long>(modifier),
-                       py_strides, py_offsets, fourcc);
+  PyObject *res = Py_BuildValue("(NiiKNNi)", py_fds, self->width, self->height,
+                                static_cast<unsigned long long>(modifier),
+                                py_strides, py_offsets, fourcc);
+  if (!res) {
+    for (int i = 0; i < num_planes; ++i) {
+      if (fds[i] >= 0) close(fds[i]);
+    }
+    return nullptr;
+  }
+  return res;
 }
 
 PyObject *EGLCompatContext_get_fbo_id(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {

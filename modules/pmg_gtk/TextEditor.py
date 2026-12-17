@@ -113,8 +113,8 @@ def open_text_editor(parent, cmd, filepath=None):
 
     def _on_run(_btn):
         text = _get_text()
-        if filepath and filepath.endswith(".py"):
-            cmd.do(f"run {filepath}")
+        if filepath and filepath.endswith((".py", ".pym")):
+            cmd.run(filepath)
         else:
             for line in text.splitlines():
                 s = line.strip()

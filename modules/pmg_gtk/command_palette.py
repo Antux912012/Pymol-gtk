@@ -12,6 +12,7 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gtk
 
 _PDB_RE = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
+_AF_RE = re.compile(r"^AF-[A-Za-z0-9_-]+$", re.IGNORECASE)
 
 
 def _first_doc_line(fn) -> str:
@@ -89,16 +90,22 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         ql = q.lower()
 
         # Smart PDB / AlphaFold quick fetch
-        if _PDB_RE.match(q) or ql.startswith("af-"):
-            row = Adw.ActionRow(
-                title=f"Fetch Structure: {q.upper()}",
-                subtitle=f"fetch {q}, async=1",
-            )
+        if _PDB_RE.match(q):
+            row = Adw.ActionRow(title=f"Fetch PDB: {q.upper()}", subtitle=f"fetch {q}, async=1")
             btn = Gtk.Button(label="Fetch")
             btn.add_css_class("suggested-action")
-            btn.connect("clicked", lambda _b, code=q: (dlg.close(), on_run_cmd(f"fetch {code}, async=1")))
+            btn.connect("clicked", lambda _b, code=q: (dlg.close(), cmd.fetch(code, async_=1)))
             row.add_suffix(btn)
-            row._on_enter = lambda code=q: (dlg.close(), on_run_cmd(f"fetch {code}, async=1"))
+            row._on_enter = lambda code=q: (dlg.close(), cmd.fetch(code, async_=1))
+            listbox.append(row)
+        elif _AF_RE.match(q):
+            af_url = f"https://alphafold.ebi.ac.uk/files/{q.upper()}-model_v4.cif"
+            row = Adw.ActionRow(title=f"Fetch AlphaFold: {q.upper()}", subtitle=af_url)
+            btn = Gtk.Button(label="Fetch")
+            btn.add_css_class("suggested-action")
+            btn.connect("clicked", lambda _b, u=af_url, n=q.upper(): (dlg.close(), cmd.load(u, n, async_=1)))
+            row.add_suffix(btn)
+            row._on_enter = lambda u=af_url, n=q.upper(): (dlg.close(), cmd.load(u, n, async_=1))
             listbox.append(row)
 
         matched = [

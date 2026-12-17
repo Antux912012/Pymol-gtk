@@ -1,6 +1,6 @@
-# PyMOL-GTK (v0.0.1 — Experimental)
+# PyMOL-GTK (v0.0.2 — Experimental)
 
-> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.1`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
+> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.2`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
 
 > **Trademark & Non-Affiliation Notice:** PyMOL-GTK is an independent, unofficial community GTK4/Libadwaita port based on the [Open-Source PyMOL](https://github.com/schrodinger/pymol-open-source) source code. It is not affiliated with, endorsed by, or supported by Schrödinger, LLC. *PyMOL is a trademark of Schrödinger, LLC.*
 
@@ -60,6 +60,16 @@ PyMOL-GTK is packaged exclusively as sandboxed **Flatpak** (Flathub &amp; FlatPa
 
 ---
 
+## Privacy, Security & Non-Commercial Disclaimer
+
+- **Non-Commercial & Scientific Use:** PyMOL-GTK is distributed as non-commercial open-source software **"AS IS"** without warranty of any kind and is **not intended for clinical, medical, or diagnostic use**.
+- **Privacy (Zero Telemetry):** PyMOL-GTK collects zero analytics, crash reports, or usage telemetry. Local preferences and recent-file history remain on-device. User-initiated `Fetch` requests connect over HTTPS to public scientific repositories (wwPDB/RCSB/PDBe/PDBj/PubChem/AlphaFold DB).
+- **Security:** Only open `.pse` sessions (which use Python `pickle`), `.py` scripts, or third-party plugin URLs (`https://` only) from trusted sources. Report vulnerabilities via [GitHub Security Advisories](https://github.com/Antux912012/Pymol-gtk/security) or issues.
+
+---
+
 ## Contributing
 
-PyMOL-GTK is experimental (`v0.0.1`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
+PyMOL-GTK is experimental (`v0.0.2`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
+
+*PyMOL is a trademark of Schrodinger, LLC.*
