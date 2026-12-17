@@ -2,6 +2,7 @@
 """PyMOL Movie Export dialog (MPEG / QuickTime / GIF / PNG) using Adw.Dialog."""
 
 import os
+import shutil
 
 import gi
 
@@ -39,7 +40,9 @@ def show_movie_export_dialog(parent, cmd, fmt="mp4"):
     if fmt in formats:
         combo_fmt.set_selected(formats.index(fmt))
 
-    encoders = ["ffmpeg", "convert"]
+    encoders = [e for e in ("ffmpeg", "convert") if shutil.which(e)]
+    if not encoders:
+        encoders = ["png_frames (mpng)"]
     combo_enc = Adw.ComboRow(title="Encoder", model=Gtk.StringList.new(encoders))
 
     presets = ["1280x720 (720p)", "1920x1080 (1080p)", "854x480 (480p)"]
@@ -88,15 +91,19 @@ def show_movie_export_dialog(parent, cmd, fmt="mp4"):
                 return
             path = gf.get_path()
             if path:
-                cmd.movie.produce(
-                    path,
-                    mode=mode,
-                    encoder=sel_enc,
-                    width=w,
-                    height=h,
-                    quality=qual,
-                    modal=1,
-                )
+                if sel_enc.startswith("png_frames"):
+                    prefix = os.path.splitext(path)[0] + "_"
+                    cmd.mpng(prefix, width=w, height=h)
+                else:
+                    cmd.movie.produce(
+                        path,
+                        mode=mode,
+                        encoder=sel_enc,
+                        width=w,
+                        height=h,
+                        quality=qual,
+                        modal=1,
+                    )
                 if hasattr(parent, "show_toast"):
                     parent.show_toast(f"Exported {os.path.basename(path)}")
 

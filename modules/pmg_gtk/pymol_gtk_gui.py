@@ -830,7 +830,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         show_movie_export_dialog(self, self.cmd, fmt="mov")
 
     def edit_pymolrc(self):
-        rc_path = os.path.expanduser("~/.pymolrc")
+        if os.environ.get("FLATPAK_ID") or os.environ.get("SNAP"):
+            rc_dir = GLib.get_user_config_dir()
+            os.makedirs(rc_dir, exist_ok=True)
+            rc_path = os.path.join(rc_dir, "pymolrc")
+        else:
+            rc_path = os.path.expanduser("~/.pymolrc")
         open_text_editor(self, self.cmd, filepath=rc_path)
 
     def settings_edit_all_dialog(self):
