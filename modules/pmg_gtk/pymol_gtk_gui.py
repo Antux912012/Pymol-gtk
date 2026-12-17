@@ -651,38 +651,25 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         text = entry.get_text().strip()
         if not text:
             return
-        self.history.insert(0, text)
-        self.history = [""]
-        self.history_cur = 0
         self._history_idx = -1
         entry.set_text("")
         self._append_log(f"PyMOL> {text}\n")
-        self._run_cmd(text)
+        self.doTypedCommand(text)
+        self._refresh_header_telemetry(force=True)
+        self.viewport.queue_draw()
 
     def _on_cli_key_pressed(self, _ctrl, keyval, _keycode, state):
         if keyval == Gdk.KEY_Tab:
-            st = self.cmd._parser.complete(self.cli_entry.get_text())
-            if st:
-                self.cli_entry.set_text(st)
-                self.cli_entry.set_position(-1)
+            self.complete()
             return True
         if keyval == Gdk.KEY_Up:
             if state & Gdk.ModifierType.CONTROL_MASK:
                 self.back_search()
-                return True
-            if self.history:
-                self._history_idx = min(self._history_idx + 1, len(self.history) - 1)
-                self.cli_entry.set_text(self.history[self._history_idx])
-                self.cli_entry.set_position(-1)
-                return True
-        if keyval == Gdk.KEY_Down:
-            if self._history_idx > 0:
-                self._history_idx -= 1
-                self.cli_entry.set_text(self.history[self._history_idx])
             else:
-                self._history_idx = -1
-                self.cli_entry.set_text("")
-            self.cli_entry.set_position(-1)
+                self.back()
+            return True
+        if keyval == Gdk.KEY_Down:
+            self.forward()
             return True
         return False
 
