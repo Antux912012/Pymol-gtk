@@ -8,6 +8,8 @@ DEFAULT_PREFS = {
     "layers_position": "right",
     "show_layers_panel": True,
     "tour_completed": False,
+    "mcp_enabled": False,
+    "mcp_port": 8765,
     "custom_shortcuts": [],
 }
 
@@ -217,4 +219,61 @@ def show_preferences_dialog(gui):
     page_sc.add(grp_add)
 
     dlg.add(page_sc)
+
+    # Page 3: AI / MCP Server
+    page_mcp = Adw.PreferencesPage(title="AI / MCP", icon_name="network-server-symbolic")
+    grp_mcp = Adw.PreferencesGroup(
+        title="Model Context Protocol (MCP) Server",
+        description="Allow local AI assistants to inspect and control PyMOL-GTK over localhost JSON-RPC.",
+    )
+    sw_mcp = Adw.SwitchRow(
+        title="Enable Local MCP Server",
+        subtitle=f"Endpoint: http://127.0.0.1:{gui.prefs_mgr.data.get('mcp_port', 8765)}/mcp",
+        active=bool(gui.prefs_mgr.data.get("mcp_enabled", False)),
+    )
+
+    def _on_mcp_toggle(row, _pspec):
+        enabled = bool(row.get_active())
+        gui.prefs_mgr.data["mcp_enabled"] = enabled
+        gui.prefs_mgr.save()
+        if enabled:
+            ok = gui.mcp_server.start()
+            gui.show_toast(f"MCP listening on {gui.mcp_server.endpoint_url}" if ok else "Failed to bind MCP port")
+        else:
+            gui.mcp_server.stop()
+            gui.show_toast("MCP server stopped")
+
+    sw_mcp.connect("notify::active", _on_mcp_toggle)
+    grp_mcp.add(sw_mcp)
+
+    row_cfg = Adw.ActionRow(
+        title="Copy MCP Client Config",
+        subtitle="Stdio bridge: python3 -m pmg_gtk.mcp_server --stdio",
+    )
+    btn_copy_cfg = Gtk.Button(label="Copy JSON")
+
+    def _copy_mcp_cfg(_b):
+        cfg = json.dumps(
+            {
+                "mcpServers": {
+                    "pymol-gtk": {
+                        "command": "python3",
+                        "args": ["-m", "pmg_gtk.mcp_server", "--stdio", "--url", gui.mcp_server.endpoint_url],
+                    }
+                }
+            },
+            indent=2,
+        )
+        from gi.repository import Gdk
+        disp = Gdk.Display.get_default()
+        if disp is not None:
+            disp.get_clipboard().set(cfg)
+            gui.show_toast("Copied MCP client config JSON")
+
+    btn_copy_cfg.connect("clicked", _copy_mcp_cfg)
+    row_cfg.add_suffix(btn_copy_cfg)
+    grp_mcp.add(row_cfg)
+    page_mcp.add(grp_mcp)
+    dlg.add(page_mcp)
+
     dlg.present(gui)

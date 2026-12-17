@@ -205,7 +205,8 @@ class SequenceStrip(Gtk.Box):
             cr.rectangle(x, y, _TILE_W - 2, _TILE_H)
             cr.fill()
 
-            cr.set_source_rgba(0.95, 0.95, 0.95, 0.95)
+            fg = self.area.get_color()
+            cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.95)
             cr.move_to(x + 5, y + 18)
             cr.show_text(r["one"])
 

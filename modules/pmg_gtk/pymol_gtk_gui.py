@@ -25,6 +25,7 @@ from .command_palette import show_command_palette
 from .inspector_panels import WizardPanel
 from .layers_panel import LayersPanel
 from .managergui_gtk import show_plugin_manager_dialog
+from .mcp_server import PyMOLMCPServer
 from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
 from .mimic_tk import install_tk_shims
@@ -92,6 +93,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.history_mgr = SessionHistoryManager(self)
         self.recovery_mgr = CrashRecoveryManager(self)
         self.prefs_mgr = PreferencesManager(self)
+        self.mcp_server = PyMOLMCPServer(self, port=int(self.prefs_mgr.data.get("mcp_port", 8765)))
 
         self._load_css()
         self._build_ui()
@@ -106,6 +108,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._wire_pymol_hooks()
         self.prefs_mgr.apply_layout()
         self.prefs_mgr.apply_custom_shortcuts()
+        if self.prefs_mgr.data.get("mcp_enabled", False):
+            self.mcp_server.start()
         self.recovery_mgr.start()
         if not self.prefs_mgr.data.get("tour_completed", False):
             self._start_first_run_tour()
@@ -228,6 +232,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.btn_layers_toggle.bind_property(
             "active", self.layers_split, "show-sidebar", 0
         )
+        self.btn_layers_toggle.connect(
+            "toggled",
+            lambda b: self.cmd.set("internal_gui", 0 if b.get_active() else 1),
+        )
         toolbar_view.set_content(self.layers_split)
 
         # Collapsible Left Utility Drawer (Adw.OverlaySplitView)
@@ -323,6 +331,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.layers_panel = LayersPanel(self)
         self.layers_split.set_sidebar(self.layers_panel)
         self.layers_panel.refresh(force=True)
+        self.cmd.set("internal_gui", 0 if self.btn_layers_toggle.get_active() else 1)
 
         # Command & Output Drawer
         self.cmd_drawer = self._build_command_drawer()
@@ -501,7 +510,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def _apply_style_rep(self, rep: str):
         target = "sele" if "sele" in (self.cmd.get_names("selections") or []) and self.cmd.count_atoms("sele") > 0 else "all"
         self.push_undo_checkpoint(f"as {rep}")
-        self.cmd.as_(rep, target)
+        self.cmd.show_as(rep, target)
         self.record_pml(f"as {rep}, {target}")
         self.viewport.queue_draw()
 
@@ -1456,6 +1465,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def _finish_close(self):
         self._force_close = True
         self._closing = True
+        self.mcp_server.stop()
         self.recovery_mgr.stop_clean()
         if self._feedback_timer:
             GLib.source_remove(self._feedback_timer)
@@ -1522,6 +1532,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             return True
 
         self._closing = True
+        self.mcp_server.stop()
         self.recovery_mgr.stop_clean()
         if self._feedback_timer:
             GLib.source_remove(self._feedback_timer)
