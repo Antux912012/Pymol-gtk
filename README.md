@@ -43,11 +43,20 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 
 ---
 
-## Sandboxed Distribution (Flatpak & Snap)
+## Screenshots
 
-PyMOL-GTK is packaged exclusively as sandboxed **Flatpak** (Flathub / Flatpark compliant on `org.gnome.Platform//50`) and **Snap** (`strict` confinement on `core24` with `gnome` extension):
-- **Flatpak:** `flatpak/io.github.antux912012.PyMOLGTK.yml`
-- **Snap:** `snap/snapcraft.yaml`
+| Main Workbench (`il2.pdb`) | Collapsible Builder &amp; Utility Sidebar |
+| :---: | :---: |
+| ![PyMOL-GTK Main Workbench](flatpak/screenshots/screenshot-main.png) | ![PyMOL-GTK Utility Sidebar](flatpak/screenshots/screenshot-sidebar.png) |
+
+---
+
+## Sandboxed Distribution (Flatpak, FlatPark & Snap)
+
+PyMOL-GTK is packaged exclusively as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`) and **Snap** (`strict` confinement on `core26` with `gnome` extension):
+- **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`)
+- **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
+- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.1_amd64.snap` on GitHub Releases `v0.0.1`)
 
 ---
 

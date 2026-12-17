@@ -33,6 +33,16 @@
     <name>Antux912012 (Community Maintainer)</name>
   </developer>
   <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <caption>PyMOL-GTK Libadwaita workbench displaying interleukin-2 (il2.pdb) in cartoon representation</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-main.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Collapsible Adw.OverlaySplitView utility sidebar with Builder, Scenes, Volume, and Settings</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-sidebar.png</image>
+    </screenshot>
+  </screenshots>
   <releases>
     <release version="0.0.1" date="2026-12-17" type="stable">
       <description>
