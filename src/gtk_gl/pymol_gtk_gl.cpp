@@ -13,7 +13,68 @@
 #include <cstring>
 #include <unistd.h>
 
+#ifndef EGL_PLATFORM_SURFACELESS_MESA
+#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
+#endif
+#ifndef EGL_PLATFORM_DEVICE_EXT
+#define EGL_PLATFORM_DEVICE_EXT 0x313F
+#endif
+
 namespace {
+
+EGLDisplay acquire_egl_display() {
+  auto try_display = [](EGLDisplay dpy) -> EGLDisplay {
+    if (dpy == EGL_NO_DISPLAY) {
+      return EGL_NO_DISPLAY;
+    }
+    EGLint major = 0, minor = 0;
+    if (eglInitialize(dpy, &major, &minor)) {
+      return dpy;
+    }
+    return EGL_NO_DISPLAY;
+  };
+
+  auto get_platform_dpy = [](EGLenum platform, void *native_display) -> EGLDisplay {
+    if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_platform_base")) {
+      return eglGetPlatformDisplayEXT(platform, native_display, nullptr);
+    }
+    if (epoxy_egl_version(EGL_NO_DISPLAY) >= 15) {
+      return eglGetPlatformDisplay(platform, native_display, nullptr);
+    }
+    return EGL_NO_DISPLAY;
+  };
+
+  // 1. Prefer Mesa surfaceless platform for offscreen FBO rendering (works on
+  //    Wayland-only Flatpak without DISPLAY, X11, and headless environments).
+  if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_MESA_platform_surfaceless")) {
+    EGLDisplay dpy = try_display(get_platform_dpy(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY));
+    if (dpy != EGL_NO_DISPLAY) {
+      return dpy;
+    }
+  }
+
+  // 2. Fallback to default EGL display (X11, Wayland with EGL_PLATFORM, etc.).
+  if (EGLDisplay dpy = try_display(eglGetDisplay(EGL_DEFAULT_DISPLAY)); dpy != EGL_NO_DISPLAY) {
+    return dpy;
+  }
+
+  // 3. Fallback to EGL device platform (e.g. headless NVIDIA).
+  if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_device_enumeration") &&
+      epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_platform_device")) {
+    EGLDeviceEXT devices[8] = {};
+    EGLint num_devices = 0;
+    if (eglQueryDevicesEXT(8, devices, &num_devices)) {
+      for (EGLint i = 0; i < num_devices; ++i) {
+        EGLDisplay dpy = try_display(get_platform_dpy(EGL_PLATFORM_DEVICE_EXT, devices[i]));
+        if (dpy != EGL_NO_DISPLAY) {
+          return dpy;
+        }
+      }
+    }
+  }
+
+  return EGL_NO_DISPLAY;
+}
 
 struct EGLCompatContext {
   PyObject_HEAD
@@ -72,17 +133,10 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
   (void)args;
   (void)kwds;
 
-  // Obtain default EGL display (works across Mesa DRI, Wayland, X11, and llvmpipe)
-  self->display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+  // Obtain an offscreen-capable EGL display (surfaceless, default, or device).
+  self->display = acquire_egl_display();
   if (self->display == EGL_NO_DISPLAY) {
-    PyErr_SetString(PyExc_RuntimeError, "Failed to obtain EGL display");
-    return -1;
-  }
-
-  EGLint major = 0, minor = 0;
-  if (!eglInitialize(self->display, &major, &minor)) {
-    PyErr_SetString(PyExc_RuntimeError, "eglInitialize failed");
-    self->display = EGL_NO_DISPLAY;
+    PyErr_SetString(PyExc_RuntimeError, "Failed to initialize an EGL display");
     return -1;
   }
 

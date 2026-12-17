@@ -56,7 +56,10 @@ class PyMOLGLViewport(Gtk.Widget):
         self._idle_miss_count = 0
         self._dirty = True
         self._cached_texture = None
-        self._dmabuf_enabled = hasattr(Gdk, "DmabufTextureBuilder")
+        self._dmabuf_enabled = (
+            os.environ.get("PYMOL_GTK_DMABUF") == "1"
+            and hasattr(Gdk, "DmabufTextureBuilder")
+        )
         self._pinch_last_scale = 1.0
         self._pinch_last_angle = 0.0
 
@@ -137,7 +140,12 @@ class PyMOLGLViewport(Gtk.Widget):
 
     def _on_realize(self, _widget):
         if self._egl is None:
-            self._egl = EGLCompatContext()
+            try:
+                self._egl = EGLCompatContext()
+            except Exception:
+                import traceback
+                traceback.print_exc()
+                return
         self._update_display_scale()
         self._dirty = True
         self._idle_miss_count = 0
