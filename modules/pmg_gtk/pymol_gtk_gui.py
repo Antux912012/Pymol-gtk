@@ -1235,7 +1235,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
             application_icon=APP_ID,
-            version="0.0.2",
+            version="0.0.3",
             developer_name="Antonio De Gaetano (Antux912012)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",

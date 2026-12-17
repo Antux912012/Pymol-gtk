@@ -2,9 +2,9 @@
   <img src="flatpak/icons/128x128/io.github.antux912012.PyMOLGTK.png" width="128" height="128" alt="PyMOL-GTK Icon">
 </p>
 
-# PyMOL-GTK (v0.0.2 — Experimental)
+# PyMOL-GTK (v0.0.3 — Experimental)
 
-> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.2`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
+> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.3`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
 
 > **Trademark & Non-Affiliation Notice:** PyMOL-GTK is an independent, unofficial community GTK4/Libadwaita port based on the [Open-Source PyMOL](https://github.com/schrodinger/pymol-open-source) source code. It is not affiliated with, endorsed by, or supported by Schrödinger, LLC. *PyMOL is a trademark of Schrödinger, LLC.*
 
@@ -36,7 +36,10 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 2. **Native GNOME / Libadwaita Shell (`modules/pmg_gtk/`):**
    - `Adw.ApplicationWindow` + `Adw.ToolbarView` + `Adw.HeaderBar` + `Gtk.PopoverMenuBar` dynamically generated from `PyMOLDesktopGUI.get_menudata(cmd)`.
    - Portal-native `Gtk.FileDialog` and `Adw.Dialog` wrappers (`file_dialogs.py`) for PDB/EMDB/AlphaFold fetch (with chain & biological assembly options), trajectories, MTZ/CCP4 maps, alignments, and 3D exports.
-   - Collapsible `Adw.OverlaySplitView` utility sidebar housing **Builder** (chemical/protein/nucleic + bond-order/charge), **Scenes** (`Gdk.Texture` thumbnails), **Volume** (Cairo curve + density histogram + presets), and searchable **All Settings** (`Gtk.ColumnView` + `Gtk.FilterListModel`).
+   - Collapsible `Adw.OverlaySplitView` utility sidebar housing **Builder** (chemical/protein/nucleic + bond-order/charge), **Scenes** (`Gdk.Texture` thumbnails), **Volume** (Cairo curve + density histogram + presets), scrollable native **Wizard** inspector (`Mutagenesis`, `Measurement`, `Pair Fit`), and searchable **All Settings** (`Gtk.ColumnView` + `Gtk.FilterListModel`).
+   - **Tabbed Workspaces & Side-by-Side Comparison (`Adw.TabView` + `grid_mode=1`):** Switch between multiple workspace scenes/views and compare structures side-by-side with built-in **Align / Super / CEAlign** RMSD readout.
+   - **Bi-Directional Sequence Viewer Strip (`F7`):** Virtualized Cairo residue ribbon with object/chain selector, residue & motif search, hover telemetry (`resn`, `resi`, secondary structure, B-factor), click selection, and right-click context menu.
+   - **Scientific Workflow & Safety Upgrades:** Global session **Undo/Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`), periodic **Crash Auto-Recovery**, **Save-Before-Closing** prompt, **Okabe–Ito / Viridis / Cividis / AlphaFold pLDDT** colorblind-safe palettes, 1-click **Binding-Site Focus & Polar Contacts**, non-blocking **Render Studio** (`1080p` / `4K` / `300 DPI` presets with progress/ETA), and reproducible **`.pml` script export**.
    - `GtkSourceView 5` script editor (`TextEditor.py`) with `.pml` syntax highlighting.
 3. **Intel 4th Gen+ & AMD GCN Performance Optimizations:**
    - Guarded `eglMakeCurrent` context switches, adaptive idle polling (`20ms` active → `250ms` idle backoff), `do_snapshot()` texture caching (`_dirty`), gated passive pointer motion, bounded `Gtk.TextView` log buffer (`4000` lines), and idle-aware telemetry.
@@ -60,7 +63,7 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 PyMOL-GTK is packaged exclusively as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`) and **Snap** (`strict` confinement on `core26` with `gnome` extension):
 - **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`)
 - **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
-- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.1_amd64.snap` on GitHub Releases `v0.0.1`)
+- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.3_amd64.snap` on GitHub Releases `v0.0.3`)
 
 ---
 
@@ -74,6 +77,6 @@ PyMOL-GTK is packaged exclusively as sandboxed **Flatpak** (Flathub &amp; FlatPa
 
 ## Contributing
 
-PyMOL-GTK is experimental (`v0.0.2`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
+PyMOL-GTK is experimental (`v0.0.3`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
 
 *PyMOL is a trademark of Schrodinger, LLC.*
