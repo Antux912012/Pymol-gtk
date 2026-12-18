@@ -92,3 +92,9 @@ PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant
 PyMOL-GTK is experimental (`v0.0.6`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
 
 *PyMOL is a trademark of Schrodinger, LLC.*
+
+---
+
+<p align="center">
+  <a href="https://lounge.ai/@antux912012"><img src="https://lounge.ai/api/badge/antux912012" alt="Antonio De Gaetano on AI Lounge" height="28"></a>
+</p>
