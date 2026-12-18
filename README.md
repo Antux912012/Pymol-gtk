@@ -31,7 +31,7 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 
 1. **Zero-Regression OpenGL Compatibility Bridge (`src/gtk_gl/pymol_gtk_gl.cpp` + `modules/pmg_gtk/pymol_gl_viewport.py`):**
    - GTK4's `Gtk.GLArea` mandates OpenGL 3.2+ Core Profile, whereas PyMOL's C++ renderer requires an **OpenGL 2.1+ Compatibility Profile**.
-   - PyMOL-GTK creates an offscreen **EGL Compatibility Profile** context backed by a `GL_TEXTURE_2D` + `EGLImageKHR` FBO, exporting frames via **zero-copy DMA-BUF** (`Gdk.DmabufTextureBuilder`) on Wayland/X11 with an automatic **`GL_BGRA` `Gdk.MemoryTexture` fallback** (reading directly into `PyBytes` without intermediate copies or R/B swizzling).
+   - PyMOL-GTK creates an offscreen **EGL Compatibility Profile** context (`EGL_PLATFORM_SURFACELESS_MESA` primary, with `EGL_DEFAULT_DISPLAY` and `EGL_PLATFORM_DEVICE_EXT` fallbacks for Wayland-only Flatpak, X11, and headless setups) backed by a `GL_TEXTURE_2D` FBO. Frames are transferred via **`GL_BGRA` `Gdk.MemoryTexture`** by default for universal compatibility with GTK 4.18+ `GskVulkanRenderer`, NGL, GL, and Cairo (with optional `PYMOL_GTK_DMABUF=1` DMA-BUF export).
    - Patched 4 hardcoded `FBO = 0` bindings in PyMOL's C++ core (`layer5/PyMOL.cpp`, `layer1/Ortho.cpp`, `layer1/SceneRender.cpp`, `layer0/ShaderMgr.cpp`, `layer0/GenericBuffer.cpp`) so non-zero FBOs resize and pick cleanly.
 2. **Native GNOME / Libadwaita Shell (`modules/pmg_gtk/`):**
    - `Adw.ApplicationWindow` + `Adw.ToolbarView` + `Adw.HeaderBar` + `Gtk.PopoverMenuBar` dynamically generated from `PyMOLDesktopGUI.get_menudata(cmd)`.
@@ -66,8 +66,9 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`), **Snap** (`strict` confinement on `core26` with `gnome` extension), and **Arch Linux AUR** (`aur/PKGBUILD`):
 - **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.5` as `io.github.antux912012.PyMOLGTK.flatpak`)
 - **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
-- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.5_amd64.snap` on GitHub Releases `v0.0.5`)
+- **Snap:** `snap/snapcraft.yaml` (published on Snapcraft as `pymol-gtk` — `sudo snap install pymol-gtk`, and attached as `pymol-gtk_0.0.5_amd64.snap` on GitHub Releases `v0.0.5`; supports `snapcraft remote-build`)
 - **Arch Linux AUR:** `aur/PKGBUILD` and `aur/.SRCINFO` (`makepkg -si` inside `aur/`)
+- **Build & Packaging Docs:** See [docs/BUILD_AND_PACKAGING.md](docs/BUILD_AND_PACKAGING.md) for local Podman, Flatpak, Snap, AUR, and troubleshooting instructions.
 
 ---
 
