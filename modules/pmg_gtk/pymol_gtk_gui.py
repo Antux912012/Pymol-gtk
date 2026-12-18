@@ -23,6 +23,7 @@ from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_se
 from .builder import BuilderPanel
 from .command_palette import show_command_palette
 from .inspector_panels import WizardPanel
+from .island_bar import IslandCommandBar
 from .layers_panel import LayersPanel
 from .managergui_gtk import show_plugin_manager_dialog
 from .mcp_server import PyMOLMCPServer
@@ -65,6 +66,13 @@ APP_CSS = b"""
   border-radius: 16px;
   border: 1px solid var(--border-color);
   padding: 24px 32px;
+}
+.island-command-bar {
+  background: color-mix(in srgb, var(--window-bg-color) 88%, transparent);
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  padding: 4px 8px;
 }
 """
 
@@ -322,6 +330,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         overlay.add_overlay(self.empty_status)
         self.tour_card = build_guided_tour_card(self)
         overlay.add_overlay(self.tour_card)
+        self.island_bar = IslandCommandBar(self)
+        overlay.add_overlay(self.island_bar)
         self.paned.set_start_child(overlay)
 
         self.add_workspace_tab("Workspace 1")
@@ -682,6 +692,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "toggle_layers": lambda *_: self.btn_layers_toggle.set_active(not self.btn_layers_toggle.get_active()),
             "toggle_cmd": lambda *_: self.btn_cmd_toggle.set_active(not self.btn_cmd_toggle.get_active()),
             "toggle_seq": lambda *_: self.btn_seq_toggle.set_active(not self.btn_seq_toggle.get_active()),
+            "toggle_island": lambda *_: self.island_bar.set_visible(not self.island_bar.get_visible()),
             "preferences": lambda *_: show_preferences_dialog(self),
             "focus_cli": lambda *_: self._focus_cli(),
             "command_palette": lambda *_: self.show_command_palette(),
@@ -711,6 +722,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "win.preferences": ["<Control>comma"],
             "win.toggle_cmd": ["F9", "<Control>grave"],
             "win.toggle_seq": ["F7"],
+            "win.toggle_island": ["<Control>i"],
             "win.focus_cli": ["<Control>l", "slash"],
             "win.command_palette": ["<Control>k"],
             "win.command_reference": ["F1"],
