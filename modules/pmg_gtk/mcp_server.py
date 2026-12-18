@@ -1,13 +1,17 @@
 """Built-in Model Context Protocol (MCP) JSON-RPC 2.0 server & stdio bridge for PyMOL-GTK."""
 
 import base64
+import hmac
 import json
 import os
+import secrets
 import sys
 import tempfile
 import threading
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from . import __version__
 
 from gi.repository import GLib
 
@@ -82,6 +86,9 @@ TOOLS_SPEC = [
 ]
 
 
+_MAX_BODY_BYTES = 1048576  # 1 MiB cap for local JSON-RPC requests
+
+
 class PyMOLMCPServer:
     """Thread-safe local HTTP MCP server dispatching onto the GTK main loop."""
 
@@ -89,6 +96,7 @@ class PyMOLMCPServer:
         self.gui = gui
         self.host = host
         self.port = port
+        self.token = secrets.token_urlsafe(32)
         self._httpd = None
         self._thread = None
 
@@ -120,11 +128,43 @@ class PyMOLMCPServer:
                 else:
                     self.send_error(404)
 
+            def _is_authorized_origin_and_host(self) -> bool:
+                # Block browser CSRF and DNS rebinding attacks against localhost
+                if self.headers.get("Origin") is not None:
+                    self._send_json({"error": "Cross-origin requests are forbidden"}, 403)
+                    return False
+                host = (self.headers.get("Host") or "").strip().lower()
+                allowed = {
+                    f"127.0.0.1:{server_ref.port}",
+                    f"localhost:{server_ref.port}",
+                    "127.0.0.1",
+                    "localhost",
+                }
+                if host not in allowed:
+                    self._send_json({"error": "Invalid Host header"}, 403)
+                    return False
+                auth = self.headers.get("Authorization") or ""
+                if not auth.startswith("Bearer ") or not hmac.compare_digest(
+                    auth[7:].strip(), server_ref.token
+                ):
+                    self._send_json({"error": "Unauthorized"}, 401)
+                    return False
+                return True
+
             def do_POST(self):
                 if self.path not in ("/mcp", "/"):
                     self.send_error(404)
                     return
-                length = int(self.headers.get("Content-Length", "0"))
+                if not self._is_authorized_origin_and_host():
+                    return
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self._send_json({"error": "Invalid Content-Length"}, 400)
+                    return
+                if length < 0 or length > _MAX_BODY_BYTES:
+                    self._send_json({"error": "Payload too large"}, 413)
+                    return
                 raw = self.rfile.read(length)
                 try:
                     req = json.loads(raw.decode("utf-8"))
@@ -200,7 +240,7 @@ class PyMOLMCPServer:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "pymol-gtk-mcp", "version": "0.0.5"},
+                    "serverInfo": {"name": "pymol-gtk-mcp", "version": __version__},
                 },
             }
         if method == "tools/list":
@@ -312,8 +352,11 @@ class PyMOLMCPServer:
                 os.remove(tmp)
 
 
-def _run_stdio_bridge(url: str):
+def _run_stdio_bridge(url: str, token: str = ""):
     """Forward newline-delimited JSON-RPC from stdin/stdout to running PyMOL-GTK HTTP MCP server."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
     for line in sys.stdin:
         line = line.strip()
         if not line:
@@ -321,7 +364,7 @@ def _run_stdio_bridge(url: str):
         req = urllib.request.Request(
             url,
             data=line.encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers=headers,
             method="POST",
         )
         try:
@@ -337,7 +380,11 @@ def _run_stdio_bridge(url: str):
 
 if __name__ == "__main__":
     target_url = "http://127.0.0.1:8765/mcp"
-    for i, a in enumerate(sys.argv[1:]):
-        if a == "--url" and i + 2 < len(sys.argv):
-            target_url = sys.argv[i + 2]
-    _run_stdio_bridge(target_url)
+    bearer_token = os.environ.get("PYMOL_MCP_TOKEN", "")
+    args = sys.argv[1:]
+    for i, a in enumerate(args):
+        if a == "--url" and i + 1 < len(args):
+            target_url = args[i + 1]
+        elif a == "--token" and i + 1 < len(args):
+            bearer_token = args[i + 1]
+    _run_stdio_bridge(target_url, bearer_token)

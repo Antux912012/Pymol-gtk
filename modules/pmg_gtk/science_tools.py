@@ -29,6 +29,13 @@ _ATOMIC_WEIGHTS = {
 }
 
 
+def _run_gl_action(gui, fn, toast_msg: str):
+    """Execute a PyMOL command callback inside the EGL context, redraw, and notify."""
+    gui._call_with_opengl_context(fn)
+    gui.viewport.queue_draw()
+    gui.show_toast(toast_msg)
+
+
 def apply_publication_preset(gui):
     """Configure crisp white-background, fancy-helix publication rendering."""
     def _do():
@@ -41,21 +48,17 @@ def apply_publication_preset(gui):
         c.set("antialias", 2)
         c.set("ray_shadows", 0)
         c.set("ambient", 0.35)
-    gui._call_with_opengl_context(_do)
-    gui.viewport.queue_draw()
-    gui.show_toast("Applied Publication Figure preset")
+    _run_gl_action(gui, _do, "Applied Publication Figure preset")
 
 
 def apply_hydrophobicity_surface(gui):
-    """Color polymer surface by Kyte-Doolittle (1982) hydropathy index."""
+    """Color polymer surface by Kyte-Doolittle (1982) hydropathy index without altering B-factors."""
     def _do():
         c = gui.cmd
         c.show("surface", "polymer")
-        c.alter("polymer", "b=_kd.get(resn.upper(), 0.0)", space={"_kd": _KYTE_DOOLITTLE})
-        c.spectrum("b", "cyan_white_orange", "polymer", minimum=-4.5, maximum=4.5)
-    gui._call_with_opengl_context(_do)
-    gui.viewport.queue_draw()
-    gui.show_toast("Applied Kyte-Doolittle hydrophobicity surface")
+        c.alter("polymer", "p.kd=_kd.get(resn.upper(), 0.0)", space={"_kd": _KYTE_DOOLITTLE})
+        c.spectrum("p.kd", "cyan_white_orange", "polymer", minimum=-4.5, maximum=4.5)
+    _run_gl_action(gui, _do, "Applied Kyte-Doolittle hydrophobicity surface")
 
 
 def apply_charge_polarity_coloring(gui):
@@ -66,9 +69,7 @@ def apply_charge_polarity_coloring(gui):
         c.color("marine", "resn ARG+LYS+HIS")
         c.color("firebrick", "resn ASP+GLU")
         c.color("gold", "resn SER+THR+ASN+GLN+TYR+CYS")
-    gui._call_with_opengl_context(_do)
-    gui.viewport.queue_draw()
-    gui.show_toast("Applied Formal Charge & Polarity coloring")
+    _run_gl_action(gui, _do, "Applied Formal Charge & Polarity coloring")
 
 
 def apply_bfactor_putty(gui):
@@ -78,9 +79,7 @@ def apply_bfactor_putty(gui):
         c.show("cartoon", "polymer")
         c.cartoon("putty", "polymer")
         c.spectrum("b", "blue_white_red", "polymer")
-    gui._call_with_opengl_context(_do)
-    gui.viewport.queue_draw()
-    gui.show_toast("Applied B-Factor putty heatmap")
+    _run_gl_action(gui, _do, "Applied B-Factor putty heatmap")
 
 
 def find_salt_bridges(gui):
@@ -89,16 +88,11 @@ def find_salt_bridges(gui):
         c = gui.cmd
         acidic = "(resn ASP and name OD1+OD2) or (resn GLU and name OE1+OE2)"
         basic = "(resn ARG and name NH1+NH2+NE) or (resn LYS and name NZ) or (resn HIS and name ND1+NE2)"
-        try:
-            c.delete("salt_bridges")
-        except Exception:
-            pass
+        c.delete("salt_bridges")
         c.distance("salt_bridges", acidic, basic, cutoff=4.0, mode=0)
         c.color("magenta", "salt_bridges")
         c.set("dash_width", 2.5, "salt_bridges")
-    gui._call_with_opengl_context(_do)
-    gui.viewport.queue_draw()
-    gui.show_toast("Computed ionic salt bridges (<= 4.0 A)")
+    _run_gl_action(gui, _do, "Computed ionic salt bridges (<= 4.0 A)")
 
 
 def strip_solvent_and_buffer(gui):
@@ -125,7 +119,7 @@ def show_structure_metrics(gui):
     for el, ch in elems:
         if ch:
             chains.add(ch)
-        mw += _ATOMIC_WEIGHTS.get((el or "").upper(), 12.011)
+        mw += _ATOMIC_WEIGHTS.get((el or "").upper(), 0.0)
     try:
         (x0, y0, z0), (x1, y1, z1) = c.get_extent("all")
         dims = f"{x1 - x0:.1f} x {y1 - y0:.1f} x {z1 - z0:.1f} A"
@@ -136,7 +130,7 @@ def show_structure_metrics(gui):
         f"Objects: {', '.join(objs)}\n"
         f"Chains: {', '.join(sorted(chains)) or 'None'}\n"
         f"Total Atoms: {n_atoms:,} (Polymer: {n_poly:,}, Ligand: {n_lig:,}, Solvent: {n_solv:,})\n"
-        f"Estimated Mass: {mw / 1000.0:.2f} kDa ({mw:,.1f} Da)\n"
+        f"Heavy-Atom Mass Estimate: {mw / 1000.0:.2f} kDa ({mw:,.1f} Da)\n"
         f"Bounding Box: {dims}"
     )
     dlg = Adw.AlertDialog(heading="Structure Metrics", body=body)

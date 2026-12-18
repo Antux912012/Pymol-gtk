@@ -88,6 +88,22 @@ class IslandCommandBar(Gtk.Box):
         self._btn_collapse.connect("clicked", self._on_toggle_collapse)
         self.append(self._btn_collapse)
 
+        self.connect("map", lambda *_a: self._reclamp_current())
+        self.connect("notify::parent", self._on_parent_changed)
+
+    def _on_parent_changed(self, *_a):
+        parent = self.get_parent()
+        if parent is not None:
+            parent.connect("notify::width", lambda *_args: self._reclamp_current())
+            parent.connect("notify::height", lambda *_args: self._reclamp_current())
+
+    def _reclamp_current(self):
+        nx, ny = self._clamp_pos(self._pos_x, self._pos_y)
+        if nx != self._pos_x or ny != self._pos_y:
+            self._pos_x, self._pos_y = nx, ny
+            self.set_margin_start(nx)
+            self.set_margin_top(ny)
+
     def _clamp_pos(self, x: int, y: int) -> tuple[int, int]:
         parent = self.get_parent()
         if parent is not None:

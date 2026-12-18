@@ -285,7 +285,7 @@ def show_preferences_dialog(gui):
 
     row_cfg = Adw.ActionRow(
         title="Copy MCP Client Config",
-        subtitle="Stdio bridge: python3 -m pmg_gtk.mcp_server --stdio",
+        subtitle="Includes per-session Bearer token (--token) for authenticated stdio bridge",
     )
     btn_copy_cfg = Gtk.Button(label="Copy JSON")
 
@@ -295,7 +295,15 @@ def show_preferences_dialog(gui):
                 "mcpServers": {
                     "pymol-gtk": {
                         "command": "python3",
-                        "args": ["-m", "pmg_gtk.mcp_server", "--stdio", "--url", gui.mcp_server.endpoint_url],
+                        "args": [
+                            "-m",
+                            "pmg_gtk.mcp_server",
+                            "--stdio",
+                            "--url",
+                            gui.mcp_server.endpoint_url,
+                            "--token",
+                            gui.mcp_server.token,
+                        ],
                     }
                 }
             },

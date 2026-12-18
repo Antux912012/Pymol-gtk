@@ -37,14 +37,9 @@ def _validate_identifier(code: str) -> str:
     return cleaned
 
 
-def fetch_cod(code: str, name: str = "", state: int = 0, zoom: int = -1, quiet: int = 0):
-    """Fetch an open-access crystal structure (.cif) from the Crystallography Open Database (COD).
-
-    USAGE
-        fetch_cod code [, name [, state [, zoom]]]
-    """
+def _download_cod_cif(code: str) -> tuple[str, str]:
+    """Download an open-access COD .cif file to disk without touching PyMOL state."""
     cod_id = _validate_identifier(code)
-    obj_name = name.strip() or f"cod_{cod_id}"
     url = _COD_CIF_URL.format(code=cod_id)
 
     fetch_dir = cmd.get("fetch_path") or tempfile.gettempdir()
@@ -66,6 +61,18 @@ def fetch_cod(code: str, name: str = "", state: int = 0, zoom: int = -1, quiet: 
 
     with open(dest, "wb") as fh:
         fh.write(data)
+    return dest, url
+
+
+def fetch_cod(code: str, name: str = "", state: int = 0, zoom: int = -1, quiet: int = 0):
+    """Fetch an open-access crystal structure (.cif) from the Crystallography Open Database (COD).
+
+    USAGE
+        fetch_cod code [, name [, state [, zoom]]]
+    """
+    cod_id = _validate_identifier(code)
+    obj_name = name.strip() or f"cod_{cod_id}"
+    dest, url = _download_cod_cif(cod_id)
 
     cmd.load(dest, obj_name, state=int(state), zoom=int(zoom), quiet=int(quiet))
     if not int(quiet):
@@ -206,12 +213,10 @@ def _open_gtk_dialog():
 
         def _worker():
             err = None
-            res = None
+            downloaded = None
             try:
                 if use_cod:
-                    res = fetch_cod(code, name=obj_name, quiet=0)
-                else:
-                    res = fetch_ccdc(code, name=obj_name, quiet=0)
+                    downloaded = _download_cod_cif(code)
             except Exception as exc:
                 err = str(exc)
 
@@ -219,10 +224,23 @@ def _open_gtk_dialog():
                 btn_fetch.set_sensitive(True)
                 if err:
                     status_lbl.set_text(f"Error: {err}")
-                elif res:
-                    dlg.close()
-                else:
-                    status_lbl.set_text("Opened CCDC Access Structures in browser. Download .cif then click 'Load .cif File…'.")
+                    return GLib.SOURCE_REMOVE
+                try:
+                    if use_cod and downloaded is not None:
+                        dest, _url = downloaded
+                        oname = obj_name or f"cod_{_validate_identifier(code)}"
+                        cmd.load(dest, oname, quiet=0)
+                        dlg.close()
+                    else:
+                        res = fetch_ccdc(code, name=obj_name, quiet=0)
+                        if res:
+                            dlg.close()
+                        else:
+                            status_lbl.set_text(
+                                "Opened CCDC Access Structures in browser. Download .cif then click 'Load .cif File…'."
+                            )
+                except Exception as load_exc:
+                    status_lbl.set_text(f"Error: {load_exc}")
                 return GLib.SOURCE_REMOVE
 
             GLib.idle_add(_finish)
@@ -267,8 +285,10 @@ def open_ccdc_dialog():
     return _open_qt_dialog()
 
 
-cmd.extend("fetch_ccdc", fetch_ccdc)
-cmd.extend("fetch_cod", fetch_cod)
+if "fetch_ccdc" not in cmd.keyword:
+    cmd.extend("fetch_ccdc", fetch_ccdc)
+if "fetch_cod" not in cmd.keyword:
+    cmd.extend("fetch_cod", fetch_cod)
 
 
 def __init_plugin__(app=None):

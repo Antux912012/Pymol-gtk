@@ -19,6 +19,7 @@ import pymol.gui
 from pymol._gui import PyMOLDesktopGUI
 
 from . import file_dialogs
+from . import __version__
 from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_settings_dialog
 from .builder import BuilderPanel
 from .command_palette import show_command_palette
@@ -1258,8 +1259,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             w = self.viewport._last_px_w
             h = self.viewport._last_px_h
             if raw and w > 0 and h > 0:
+                stride = w * 4
+                flipped = b"".join(
+                    raw[i : i + stride] for i in range((h - 1) * stride, -1, -stride)
+                )
                 tex = Gdk.MemoryTexture.new(
-                    w, h, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(raw), w * 4
+                    w, h, Gdk.MemoryFormat.R8G8B8A8, GLib.Bytes.new(flipped), stride
                 )
                 Gdk.Display.get_default().get_clipboard().set_texture(tex)
                 self.show_toast("Copied viewport image to clipboard")
@@ -1343,7 +1348,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
             application_icon=APP_ID,
-            version="0.0.5",
+            version=__version__,
             developer_name="Antonio De Gaetano (Antux912012)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
