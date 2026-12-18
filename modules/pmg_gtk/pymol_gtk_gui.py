@@ -74,6 +74,17 @@ APP_CSS = b"""
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   padding: 4px 8px;
 }
+.compact-ashlc button {
+  padding: 2px 5px;
+  min-height: 24px;
+  min-width: 22px;
+  font-size: 0.85em;
+}
+.compact-qa button {
+  padding: 3px 8px;
+  min-height: 26px;
+  font-size: 0.9em;
+}
 """
 
 
@@ -235,8 +246,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.layers_split = Adw.OverlaySplitView()
         self.layers_split.set_sidebar_position(Gtk.PackType.END)
         self.layers_split.set_show_sidebar(True)
-        self.layers_split.set_min_sidebar_width(260)
-        self.layers_split.set_max_sidebar_width(360)
+        self.layers_split.set_min_sidebar_width(220)
+        self.layers_split.set_max_sidebar_width(280)
         self.btn_layers_toggle.bind_property(
             "active", self.layers_split, "show-sidebar", 0
         )
@@ -249,12 +260,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         # Collapsible Left Utility Drawer (Adw.OverlaySplitView)
         self.split_view = Adw.OverlaySplitView()
         self.split_view.set_show_sidebar(False)
-        self.split_view.set_min_sidebar_width(280)
-        self.split_view.set_max_sidebar_width(360)
+        self.split_view.set_min_sidebar_width(240)
+        self.split_view.set_max_sidebar_width(300)
         self.btn_drawer_toggle.bind_property(
             "active", self.split_view, "show-sidebar", 0
         )
-        self.layers_split.set_content(self.split_view)
+        # Responsive breakpoint: collapse sidebars to overlays on narrow/small screens
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 980sp"))
+        bp.add_setter(self.layers_split, "collapsed", True)
+        bp.add_setter(self.split_view, "collapsed", True)
+        self.add_breakpoint(bp)
 
         # Workspace container: Tab bar + Side-by-Side Comparison bar + Main vertical paned
         workspace_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -417,9 +432,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.set_margin_bottom(8)
         box.set_size_request(-1, 130)
 
-        # Quick Action Toolbar (1-to-1 External GUI parity: Camera, Selection, Movie Transport)
-        qa_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vscrollbar_policy=Gtk.PolicyType.NEVER)
-        qa_bar = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        # Quick Action Toolbar (wrapping cleanly on small screens; 1-to-1 External GUI parity)
+        qa_bar = Adw.WrapBox(child_spacing=6, line_spacing=4)
+        qa_bar.add_css_class("compact-qa")
 
         cam_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
         cam_grp.add_css_class("linked")
@@ -430,7 +445,6 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             ("Unpick", "Clear picked atoms", lambda: self._run_cmd("unpick")),
             ("Deselect", "Clear active selection", lambda: self._run_cmd("deselect")),
             ("Rock", "Toggle camera rock", lambda: self._run_cmd("rock")),
-            ("Get View", "Print & copy get_view()", self._get_view_cmd),
             ("Rebuild", "Rebuild geometry", lambda: self._run_cmd("rebuild")),
         ]:
             b = Gtk.Button(label=lbl, tooltip_text=tip)
@@ -456,18 +470,41 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         mov_grp.append(b_mclear)
         qa_bar.append(mov_grp)
 
-        pml_grp = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
-        pml_grp.add_css_class("linked")
-        btn_copy_pml = Gtk.Button(label="Copy .pml", tooltip_text="Copy reproducible .pml session script to clipboard")
-        btn_copy_pml.connect("clicked", lambda _b: self._copy_pml_script())
-        btn_save_pml = Gtk.Button(label="Export .pml…", tooltip_text="Save reproducible .pml script")
-        btn_save_pml.connect("clicked", lambda _b: self._export_pml_script())
-        pml_grp.append(btn_copy_pml)
-        pml_grp.append(btn_save_pml)
-        qa_bar.append(pml_grp)
+        # PyMOL-familiar Mouse Mode quick selector
+        mouse_menu = Gio.Menu()
+        for mode_label, mode_cmd in (
+            ("3-Button Viewing", "mouse three_button_viewing"),
+            ("3-Button Editing", "mouse three_button_editing"),
+            ("2-Button Viewing", "mouse two_button_viewing"),
+            ("3-Button All-Modes", "mouse three_button_all_modes"),
+        ):
+            act_name = mode_cmd.replace(" ", "_")
+            if self.lookup_action(act_name) is None:
+                act = Gio.SimpleAction.new(act_name, None)
+                act.connect("activate", lambda _a, c=mode_cmd: self._run_cmd(c))
+                self.add_action(act)
+            mouse_menu.append(mode_label, f"win.{act_name}")
+        btn_mouse = Gtk.MenuButton(label="Mouse", tooltip_text="Switch PyMOL Mouse Mode")
+        btn_mouse.set_menu_model(mouse_menu)
+        qa_bar.append(btn_mouse)
 
-        qa_scroll.set_child(qa_bar)
-        box.append(qa_scroll)
+        # Compact Script / View menu (avoids right-edge clipping on small screens)
+        script_menu = Gio.Menu()
+        for s_label, s_act, s_cb in (
+            ("Get View (Copy get_view())", "script_get_view", self._get_view_cmd),
+            ("Copy .pml Script", "script_copy_pml", self._copy_pml_script),
+            ("Export .pml Script…", "script_export_pml", self._export_pml_script),
+        ):
+            if self.lookup_action(s_act) is None:
+                act = Gio.SimpleAction.new(s_act, None)
+                act.connect("activate", lambda _a, fn=s_cb: fn())
+                self.add_action(act)
+            script_menu.append(s_label, f"win.{s_act}")
+        btn_script = Gtk.MenuButton(label="Script", tooltip_text="Camera view & reproducible .pml script")
+        btn_script.set_menu_model(script_menu)
+        qa_bar.append(btn_script)
+
+        box.append(qa_bar)
 
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)

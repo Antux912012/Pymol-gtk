@@ -60,11 +60,11 @@ class LayersPanel(Gtk.Box):
             self._append_layer_row(sel, is_obj=False, is_enabled=True, is_selection=True)
 
     def _append_layer_row(self, name: str, is_obj: bool, is_enabled: bool, is_selection: bool = False):
-        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
-        row.set_margin_top(4)
-        row.set_margin_bottom(4)
-        row.set_margin_start(6)
-        row.set_margin_end(6)
+        row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        row.set_margin_top(2)
+        row.set_margin_bottom(2)
+        row.set_margin_start(4)
+        row.set_margin_end(4)
 
         label_text = f"({name})" if is_selection else name
         btn_name = Gtk.ToggleButton(label=label_text, active=is_enabled, hexpand=True)
@@ -80,8 +80,9 @@ class LayersPanel(Gtk.Box):
             btn_name.connect("toggled", lambda _b: self.gui._run_cmd("zoom all, animate=0.4"))
         row.append(btn_name)
 
-        ashlc = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+        ashlc = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=1)
         ashlc.add_css_class("linked")
+        ashlc.add_css_class("compact-ashlc")
         for letter, tip, builder in (
             ("A", "Actions", self._build_action_menu),
             ("S", "Show Representation", self._build_show_menu),

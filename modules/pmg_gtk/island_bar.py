@@ -53,7 +53,7 @@ class IslandCommandBar(Gtk.Box):
 
         self.entry = Gtk.Entry()
         self.entry.set_placeholder_text("Island PyMOL> command…")
-        self.entry.set_width_chars(24)
+        self.entry.set_width_chars(18)
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "go-next-symbolic")
         self.entry.connect("activate", self._on_activate)
         self.entry.connect("icon-press", lambda *_a: self._on_activate(self.entry))
