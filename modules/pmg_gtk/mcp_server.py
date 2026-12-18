@@ -200,7 +200,7 @@ class PyMOLMCPServer:
                 "result": {
                     "protocolVersion": "2024-11-05",
                     "capabilities": {"tools": {}, "resources": {}},
-                    "serverInfo": {"name": "pymol-gtk-mcp", "version": "0.0.4"},
+                    "serverInfo": {"name": "pymol-gtk-mcp", "version": "0.0.5"},
                 },
             }
         if method == "tools/list":

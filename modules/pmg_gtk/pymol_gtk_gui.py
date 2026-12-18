@@ -880,7 +880,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                     self._telemetry_idle_ticks = 0
                     self._refresh_header_telemetry(force=False)
         except Exception as exc:
-            print(f"Plugin initialization warning: {exc}")
+            print(f"Feedback update warning: {exc}")
         return GLib.SOURCE_CONTINUE
 
     def _refresh_header_telemetry(self, force: bool = False):
@@ -903,12 +903,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
                         subtitle += f" · {n_sel:,} selected"
                 self.window_title.set_subtitle(subtitle)
                 if getattr(self, "layers_panel", None) is not None:
-                    self.layers_panel.refresh(force=True)
+                    self.layers_panel.refresh()
                 if getattr(self, "seq_revealer", None) is not None and self.seq_revealer.get_reveal_child():
-                    self.sequence_strip.refresh_chains(force=True)
+                    self.sequence_strip.refresh_chains()
                 self.viewport.queue_draw()
         except Exception as exc:
-            print(f"Plugin initialization warning: {exc}")
+            print(f"Telemetry refresh warning: {exc}")
 
     def load_dialog(self, fname, **kwargs):
         file_dialogs.load_dialog(self, fname, **kwargs)
@@ -1294,7 +1294,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         about = Adw.AboutDialog(
             application_name="PyMOL-GTK",
             application_icon=APP_ID,
-            version="0.0.4",
+            version="0.0.5",
             developer_name="Antonio De Gaetano (Antux912012)",
             website="https://github.com/Antux912012/Pymol-gtk",
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
@@ -1358,10 +1358,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     def _refresh_comparison_objects(self):
         objs = self.cmd.get_names("objects") or []
         for model in (self._cmp_model_a, self._cmp_model_b):
-            while model.get_n_items() > 0:
-                model.remove(0)
-            for name in objs:
-                model.append(name)
+            model.splice(0, model.get_n_items(), objs)
         if len(objs) >= 2:
             self._cmp_drop_a.set_selected(0)
             self._cmp_drop_b.set_selected(1)

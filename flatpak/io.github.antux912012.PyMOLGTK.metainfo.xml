@@ -47,6 +47,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.5" date="2026-12-18" type="stable">
+      <description>
+        <p>Fixes blank viewport on Wayland-only Flatpak and GTK 4.18+ GskVulkanRenderer via surfaceless EGL fallback and Gdk.MemoryTexture default, removes redundant widget rebuilds on telemetry ticks, and refreshes screenshots.</p>
+      </description>
+    </release>
     <release version="0.0.4" date="2026-12-17" type="stable">
       <description>
         <p>Adds classic PyMOL Objects and Layers panel (A/S/H/L/C with Left/Right preference), Preferences custom command shortcuts, first-opening Guided Tour and in-app Commands Manual, built-in local MCP server for AI assistants, and async PDB fetch + DMA-BUF GPU synchronization fixes.</p>

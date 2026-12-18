@@ -2,9 +2,9 @@
   <img src="flatpak/icons/128x128/io.github.antux912012.PyMOLGTK.png" width="128" height="128" alt="PyMOL-GTK Icon">
 </p>
 
-# PyMOL-GTK (v0.0.4 — Experimental)
+# PyMOL-GTK (v0.0.5 — Experimental)
 
-> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.4`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
+> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.5`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
 
 > **Trademark & Non-Affiliation Notice:** PyMOL-GTK is an independent, unofficial community GTK4/Libadwaita port based on the [Open-Source PyMOL](https://github.com/schrodinger/pymol-open-source) source code. It is not affiliated with, endorsed by, or supported by Schrödinger, LLC. *PyMOL is a trademark of Schrödinger, LLC.*
 
@@ -64,9 +64,9 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 ## Sandboxed & Native Distribution (Flatpak, FlatPark, Snap & AUR)
 
 PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`), **Snap** (`strict` confinement on `core26` with `gnome` extension), and **Arch Linux AUR** (`aur/PKGBUILD`):
-- **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.4` as `io.github.antux912012.PyMOLGTK.flatpak`)
+- **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.5` as `io.github.antux912012.PyMOLGTK.flatpak`)
 - **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
-- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.4_amd64.snap` on GitHub Releases `v0.0.4`)
+- **Snap:** `snap/snapcraft.yaml` (published as `pymol-gtk_0.0.5_amd64.snap` on GitHub Releases `v0.0.5`)
 - **Arch Linux AUR:** `aur/PKGBUILD` and `aur/.SRCINFO` (`makepkg -si` inside `aur/`)
 
 ---
@@ -81,6 +81,6 @@ PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant
 
 ## Contributing
 
-PyMOL-GTK is experimental (`v0.0.4`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
+PyMOL-GTK is experimental (`v0.0.5`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
 
 *PyMOL is a trademark of Schrodinger, LLC.*

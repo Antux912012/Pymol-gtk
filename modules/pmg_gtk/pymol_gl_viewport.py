@@ -134,6 +134,7 @@ class PyMOLGLViewport(Gtk.Widget):
             self._set_idle_interval(self._IDLE_FAST_MS)
 
     def queue_draw(self):
+        """Mark the FBO dirty, wake the fast idle timer, and schedule a GTK redraw."""
         self._dirty = True
         self._wake_idle_timer()
         super().queue_draw()
@@ -177,8 +178,7 @@ class PyMOLGLViewport(Gtk.Widget):
             return GLib.SOURCE_CONTINUE
         if not self.get_mapped():
             if self._idle_interval_ms != self._IDLE_SLOW_MS:
-                self._idle_source_id = GLib.timeout_add(self._IDLE_SLOW_MS, self._pymol_process)
-                self._idle_interval_ms = self._IDLE_SLOW_MS
+                self._set_idle_interval(self._IDLE_SLOW_MS)
                 return GLib.SOURCE_REMOVE
             return GLib.SOURCE_CONTINUE
         try:
@@ -194,8 +194,7 @@ class PyMOLGLViewport(Gtk.Widget):
                     self._idle_miss_count >= self._IDLE_BACKOFF_TICKS
                     and self._idle_interval_ms != self._IDLE_SLOW_MS
                 ):
-                    self._idle_source_id = GLib.timeout_add(self._IDLE_SLOW_MS, self._pymol_process)
-                    self._idle_interval_ms = self._IDLE_SLOW_MS
+                    self._set_idle_interval(self._IDLE_SLOW_MS)
                     return GLib.SOURCE_REMOVE
         except Exception:
             pass

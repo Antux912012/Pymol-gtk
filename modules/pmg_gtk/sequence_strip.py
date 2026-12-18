@@ -122,6 +122,7 @@ class SequenceStrip(Gtk.Box):
         self.gui.show_toast(f"Mutagenesis ready for {sel}")
 
     def refresh_chains(self, force: bool = False):
+        """Populate the chain dropdown from currently loaded public objects."""
         pairs = []
         try:
             for obj in self.gui.cmd.get_names("public_objects") or []:
@@ -133,15 +134,13 @@ class SequenceStrip(Gtk.Box):
         cur = [self.chain_model.get_string(i) for i in range(self.chain_model.get_n_items())]
         if not force and cur == pairs:
             return
-        while self.chain_model.get_n_items() > 0:
-            self.chain_model.remove(0)
-        for p in pairs:
-            self.chain_model.append(p)
+        self.chain_model.splice(0, self.chain_model.get_n_items(), pairs)
         if pairs:
             self.chain_drop.set_selected(0)
         self.refresh_sequence()
 
     def refresh_sequence(self):
+        """Query PyMOL for polymer residues in the selected object/chain and redraw."""
         item = self.chain_drop.get_selected_item()
         self._residues.clear()
         if item is None:

@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Dynamic Gio.Menu builder from PyMOLDesktopGUI.get_menudata()."""
 
-import os
 from collections import defaultdict
 
 import gi

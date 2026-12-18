@@ -1,6 +1,12 @@
+# Snapcraft manifest for PyMOL-GTK (strict confinement on core26 + gnome extension).
+# Designed for both local Podman builds and remote Launchpad builds via:
+#   snapcraft remote-build --launchpad-accept-public-upload
+# Store publication:
+#   snapcraft upload --release=latest/stable pymol-gtk_<ver>_amd64.snap
+#   snapcraft upload-metadata pymol-gtk_<ver>_amd64.snap --force
 name: pymol-gtk
 base: core26
-version: "0.0.4"
+version: "0.0.5"
 summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
 description: |
   PyMOL-GTK is an unofficial, experimental GNU/Linux GTK4 and Libadwaita port
@@ -41,7 +47,7 @@ apps:
     plugs:
       - desktop
       - desktop-legacy
-      - gsettings
+      - gsettings  # Required explicitly on core26 (not auto-added by gnome extension)
       - wayland
       - x11
       - opengl
@@ -49,6 +55,7 @@ apps:
       - network
 
 parts:
+  # Header-only MMTF C++ parser (not packaged in Ubuntu apt)
   mmtf-cpp:
     plugin: nil
     source: https://github.com/rcsb/mmtf-cpp.git
@@ -98,6 +105,7 @@ parts:
       - libgtksourceview-5-0
       - gir1.2-gtksource-5
     override-build: |
+      export PIP_BREAK_SYSTEM_PACKAGES=1
       export CPPFLAGS="-I$CRAFT_STAGE/usr/include"
       export CXXFLAGS="-I$CRAFT_STAGE/usr/include"
       pip3 install --verbose --no-build-isolation --no-deps --no-index \
