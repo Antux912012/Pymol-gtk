@@ -59,6 +59,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.6" date="2026-12-18" type="stable">
+      <description>
+        <p>Adds movable Island Command Bar (Ctrl+I), clean-room Scientific Tools (Kyte-Doolittle hydrophobicity, B-factor putty, salt bridges, publication preset), CCDC/COD crystal fetch plugin, Follow System/Light/Dark color scheme preference, responsive Adw.WrapBox + Adw.Breakpoint UI, and authenticated CSRF-hardened MCP server.</p>
+      </description>
+    </release>
     <release version="0.0.5" date="2026-12-18" type="stable">
       <description>
         <p>Fixes blank viewport on Wayland-only Flatpak and GTK 4.18+ GskVulkanRenderer via surfaceless EGL fallback and Gdk.MemoryTexture default, removes redundant widget rebuilds on telemetry ticks, and refreshes screenshots.</p>

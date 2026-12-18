@@ -2,9 +2,9 @@
   <img src="flatpak/icons/128x128/io.github.antux912012.PyMOLGTK.png" width="128" height="128" alt="PyMOL-GTK Icon">
 </p>
 
-# PyMOL-GTK (v0.0.5 — Experimental)
+# PyMOL-GTK (v0.0.6 — Experimental)
 
-> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.5`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
+> **Experimental Status:** PyMOL-GTK is currently at an **experimental stage (`v0.0.6`)**. All bug reports, testing on diverse molecular systems, and pull requests are warmly welcomed!
 
 > **Trademark & Non-Affiliation Notice:** PyMOL-GTK is an independent, unofficial community GTK4/Libadwaita port based on the [Open-Source PyMOL](https://github.com/schrodinger/pymol-open-source) source code. It is not affiliated with, endorsed by, or supported by Schrödinger, LLC. *PyMOL is a trademark of Schrödinger, LLC.*
 
@@ -42,7 +42,10 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
    - **Scientific Workflow & Safety Upgrades:** Global session **Undo/Redo** (`Ctrl+Z` / `Ctrl+Shift+Z`), periodic **Crash Auto-Recovery**, **Save-Before-Closing** prompt, **Okabe–Ito / Viridis / Cividis / AlphaFold pLDDT** colorblind-safe palettes, 1-click **Binding-Site Focus & Polar Contacts**, non-blocking **Render Studio** (`1080p` / `4K` / `300 DPI` presets with progress/ETA), and reproducible **`.pml` script export**.
    - **Classic PyMOL Objects & Layers Panel (`A / S / H / L / C`, `F10`):** Dockable on the **Right** (default) or **Left** via Preferences (`Ctrl+,`), with per-object visibility toggles and Action/Show/Hide/Label/Color menus.
    - **Preferences, Custom Command Shortcuts & First-Run Guided Tour:** Automatically opens the 5-step interactive Guided Tour on first launch, includes the searchable **Commands Manual (`F1`)** under Help, and lets users bind custom keyboard shortcuts (`Ctrl+1`, `Alt+r`, `F6`) to any PyMOL command.
-   - **Built-In MCP Server for AI Assistants (`pymol-gtk-mcp`):** Localhost JSON-RPC 2.0 MCP endpoint (`http://127.0.0.1:8765/mcp` + `--stdio` bridge) exposing `pymol_run_command`, `pymol_fetch`, `pymol_get_state`, `pymol_inspect_pocket`, `pymol_align`, and `pymol_screenshot`, toggleable in **Preferences → AI / MCP**.
+   - **Movable Island Command Bar (`Ctrl+I`):** Draggable floating pill overlay inside the viewport with quick command entry, Orient, Rock, and **Science** tools popover (**Publication Preset**, **Kyte–Doolittle Hydrophobicity**, **Formal Charge Coloring**, **B-Factor Putty**, **Salt Bridges**, **Structure Metrics**).
+   - **CCDC / COD Crystal Fetch (`data/startup/ccdc_fetch/`):** Cross-toolkit plugin (`fetch_ccdc`, `fetch_cod`) supporting licensed CCDC CSD Python API, open-access Crystallography Open Database, and sanctioned CCDC Access Structures browser handoff.
+   - **Color Scheme & Responsive UI:** Follow System / Light / Dark theming (`Adw.StyleManager`), responsive `Adw.WrapBox` quick-action toolbar, `Adw.Breakpoint` sidebar collapsing on small screens, and PyMOL-familiar **Mouse** mode selector.
+   - **Built-In MCP Server for AI Assistants (`pymol-gtk-mcp`):** Localhost JSON-RPC 2.0 MCP endpoint (`http://127.0.0.1:8765/mcp` + `--stdio` bridge) secured with per-session Bearer token authentication, Origin/Host CSRF protection, and `pymol_run_command` / `pymol_fetch` / `pymol_get_state` / `pymol_inspect_pocket` / `pymol_align` / `pymol_screenshot`.
    - `GtkSourceView 5` script editor (`TextEditor.py`) with `.pml` syntax highlighting.
 3. **Intel 4th Gen+ & AMD GCN Performance Optimizations:**
    - Guarded `eglMakeCurrent` context switches, adaptive idle polling (`20ms` active → `250ms` idle backoff), `do_snapshot()` texture caching (`_dirty`), gated passive pointer motion, bounded `Gtk.TextView` log buffer (`4000` lines), and idle-aware telemetry.
@@ -68,9 +71,9 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 ## Sandboxed & Native Distribution (Flatpak, FlatPark, Snap & AUR)
 
 PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`), **Snap** (`strict` confinement on `core26` with `gnome` extension), and **Arch Linux AUR** (`aur/PKGBUILD`):
-- **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.5` as `io.github.antux912012.PyMOLGTK.flatpak`)
+- **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.6` as `io.github.antux912012.PyMOLGTK.flatpak`)
 - **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
-- **Snap:** `snap/snapcraft.yaml` (published on Snapcraft as `pymol-gtk` — `sudo snap install pymol-gtk`, and attached as `pymol-gtk_0.0.5_amd64.snap` on GitHub Releases `v0.0.5`; supports `snapcraft remote-build`)
+- **Snap:** `snap/snapcraft.yaml` (published on Snapcraft as `pymol-gtk` — `sudo snap install pymol-gtk`, and attached as `pymol-gtk_0.0.6_amd64.snap` on GitHub Releases `v0.0.6`; supports `snapcraft remote-build`)
 - **Arch Linux AUR:** `aur/PKGBUILD` and `aur/.SRCINFO` (`makepkg -si` inside `aur/`)
 - **Build & Packaging Docs:** See [docs/BUILD_AND_PACKAGING.md](docs/BUILD_AND_PACKAGING.md) for local Podman, Flatpak, Snap, AUR, and troubleshooting instructions.
 
@@ -86,6 +89,6 @@ PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant
 
 ## Contributing
 
-PyMOL-GTK is experimental (`v0.0.5`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
+PyMOL-GTK is experimental (`v0.0.6`). Contributions—especially testing on Intel/AMD/NVIDIA Wayland & X11 setups, third-party PyMOL plugins, and AppStream/packaging improvements—are very welcome via issues and pull requests!
 
 *PyMOL is a trademark of Schrodinger, LLC.*

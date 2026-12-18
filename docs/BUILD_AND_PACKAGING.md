@@ -1,4 +1,4 @@
-# PyMOL-GTK Build, Packaging & Troubleshooting Guide (v0.0.5)
+# PyMOL-GTK Build, Packaging & Troubleshooting Guide (v0.0.6)
 
 ## 1. Local Development & Smoke Testing (Podman / Debian Trixie)
 
@@ -53,13 +53,13 @@ podman run --rm --network=host \
   localhost/ubuntu-snap-builder:latest \
   snapcraft pack --destructive-mode --platform=amd64
 
-snapcraft upload --release=latest/stable pymol-gtk_0.0.5_amd64.snap
-snapcraft upload-metadata pymol-gtk_0.0.5_amd64.snap --force
+snapcraft upload --release=latest/stable pymol-gtk_0.0.6_amd64.snap
+snapcraft upload-metadata pymol-gtk_0.0.6_amd64.snap --force
 ```
 
 ## 4. Arch Linux AUR
 
-Files: `aur/PKGBUILD` and `aur/.SRCINFO` (tracks GitHub release tag `v0.0.5`).
+Files: `aur/PKGBUILD` and `aur/.SRCINFO` (tracks GitHub release tag `v0.0.6`).
 
 ```bash
 cd aur
