@@ -5,6 +5,7 @@ import os
 from gi.repository import Adw, Gio, GLib, Gtk
 
 DEFAULT_PREFS = {
+    "color_scheme": "system",
     "layers_position": "right",
     "show_layers_panel": True,
     "tour_completed": False,
@@ -43,7 +44,20 @@ class PreferencesManager:
         except OSError:
             pass
 
+    def apply_theme(self):
+        """Apply the persisted Libadwaita color scheme (system/light/dark)."""
+        scheme_map = {
+            "system": Adw.ColorScheme.DEFAULT,
+            "light": Adw.ColorScheme.FORCE_LIGHT,
+            "dark": Adw.ColorScheme.FORCE_DARK,
+        }
+        scheme = scheme_map.get(
+            self.data.get("color_scheme", "system"), Adw.ColorScheme.DEFAULT
+        )
+        Adw.StyleManager.get_default().set_color_scheme(scheme)
+
     def apply_layout(self):
+        self.apply_theme()
         pos = self.data.get("layers_position", "right")
         pack = Gtk.PackType.END if pos == "right" else Gtk.PackType.START
         if getattr(self.gui, "layers_split", None) is not None:
@@ -81,6 +95,29 @@ def show_preferences_dialog(gui):
 
     # Page 1: Interface & Tour
     page_ui = Adw.PreferencesPage(title="Interface", icon_name="preferences-desktop-symbolic")
+
+    grp_theme = Adw.PreferencesGroup(
+        title="Appearance",
+        description="Choose the application color scheme.",
+    )
+    theme_keys = ("system", "light", "dark")
+    cur_theme = gui.prefs_mgr.data.get("color_scheme", "system")
+    theme_row = Adw.ComboRow(
+        title="Color Scheme",
+        model=Gtk.StringList.new(["Follow System", "Light", "Dark"]),
+    )
+    theme_row.set_selected(theme_keys.index(cur_theme) if cur_theme in theme_keys else 0)
+
+    def _on_theme_changed(row, _pspec):
+        idx = row.get_selected()
+        gui.prefs_mgr.data["color_scheme"] = theme_keys[idx] if 0 <= idx < len(theme_keys) else "system"
+        gui.prefs_mgr.save()
+        gui.prefs_mgr.apply_theme()
+
+    theme_row.connect("notify::selected", _on_theme_changed)
+    grp_theme.add(theme_row)
+    page_ui.add(grp_theme)
+
     grp_layers = Adw.PreferencesGroup(
         title="Objects and Layers Panel",
         description="Configure the classic PyMOL A/S/H/L/C layers panel placement.",
