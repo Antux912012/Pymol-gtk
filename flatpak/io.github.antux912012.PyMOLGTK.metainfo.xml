@@ -38,12 +38,24 @@
   <content_rating type="oars-1.1"/>
   <screenshots>
     <screenshot type="default">
-      <caption>PyMOL-GTK Libadwaita workbench displaying interleukin-2 (il2.pdb) in cartoon representation</caption>
+      <caption>PyMOL-GTK GTK4/Libadwaita workbench rendering ubiquitin (1ubq) with Objects and Layers panel</caption>
       <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-main.png</image>
     </screenshot>
     <screenshot>
-      <caption>Collapsible Adw.OverlaySplitView utility sidebar with Builder, Scenes, Volume, and Settings</caption>
-      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-sidebar.png</image>
+      <caption>Side-by-Side Comparison (grid_mode) with Align, Super, and CEAlign between 1ubq and 1BBB</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-side-by-side.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Interactive PyMOL CLI, command log, and quick-action toolbar</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-console.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>First-run Guided Tour and Ready to Visualize landing card</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-welcome.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Native Libadwaita Save Project Before Closing safety prompt</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-save-prompt.png</image>
     </screenshot>
   </screenshots>
   <releases>

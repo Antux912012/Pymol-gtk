@@ -55,9 +55,13 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 
 ## Screenshots
 
-| Main Workbench (`il2.pdb`) | Collapsible Builder &amp; Utility Sidebar |
+| Main Workbench (`1ubq`) | Side-by-Side Comparison (`1ubq` vs `1BBB`) |
 | :---: | :---: |
-| ![PyMOL-GTK Main Workbench](flatpak/screenshots/screenshot-main.png) | ![PyMOL-GTK Utility Sidebar](flatpak/screenshots/screenshot-sidebar.png) |
+| ![PyMOL-GTK Main Workbench](flatpak/screenshots/screenshot-main.png) | ![PyMOL-GTK Side-by-Side Comparison](flatpak/screenshots/screenshot-side-by-side.png) |
+
+| Interactive CLI &amp; Log | Guided Tour &amp; Welcome | Save-Before-Closing Safety |
+| :---: | :---: | :---: |
+| ![PyMOL-GTK Console](flatpak/screenshots/screenshot-console.png) | ![PyMOL-GTK Guided Tour](flatpak/screenshots/screenshot-welcome.png) | ![PyMOL-GTK Save Prompt](flatpak/screenshots/screenshot-save-prompt.png) |
 
 ---
 
