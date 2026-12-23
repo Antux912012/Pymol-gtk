@@ -7,6 +7,7 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, Gtk
 
+from .pymolish_studio_features import build_presets_popover
 from .science_tools import build_science_tools_popover
 
 
@@ -72,6 +73,11 @@ class IslandCommandBar(Gtk.Box):
         btn_rock.add_css_class("flat")
         btn_rock.connect("toggled", lambda b: self.gui._run_cmd("rock" if b.get_active() else "mstop"))
         self._body.append(btn_rock)
+
+        btn_presets = Gtk.MenuButton(label="Presets", tooltip_text="Figure presets, palettes & Studio tools")
+        btn_presets.add_css_class("flat")
+        btn_presets.set_popover(build_presets_popover(self.gui))
+        self._body.append(btn_presets)
 
         btn_sci = Gtk.MenuButton(label="Science", tooltip_text="Clean-room scientific tools")
         btn_sci.add_css_class("flat")

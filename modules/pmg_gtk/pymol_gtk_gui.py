@@ -34,6 +34,14 @@ from .mimic_tk import install_tk_shims
 from .movieexport import show_movie_export_dialog
 from .preferences_dialog import PreferencesManager, show_preferences_dialog
 from .properties_dialog import show_properties_dialog
+from .pymolish_studio_features import (
+    load_psex,
+    save_psex,
+    show_alphafold_dialog,
+    show_ligand_2d_dialog,
+    show_prepare_structure_dialog,
+    show_property_table_dialog,
+)
 from .pymol_gl_viewport import PyMOLGLViewport
 from .render_studio import build_render_popover
 from .scene_bin_gui import SceneBinWidget, show_scene_panel_dialog
@@ -700,6 +708,14 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         sec1.append("Reinitialize", "win.reinitialize")
         menu.append_section(None, sec1)
 
+        sec_studio = Gio.Menu()
+        sec_studio.append("Fetch AlphaFold Model…", "win.fetch_alphafold")
+        sec_studio.append("Ligand 2D Interaction Map…", "win.ligand_2d")
+        sec_studio.append("Object Property Table…", "win.property_table")
+        sec_studio.append("Prepare Structure…", "win.prepare_structure")
+        sec_studio.append("Save Packed Session (.psex)…", "win.save_psex")
+        menu.append_section("Studio", sec_studio)
+
         sec2 = Gio.Menu()
         sec2.append("Preferences…", "win.preferences")
         sec2.append("Guided Tour…", "win.guided_tour")
@@ -722,6 +738,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "_noop": lambda *_: None,
             "open": lambda *_: self.file_open(),
             "fetch": lambda *_: self.file_fetch_pdb(),
+            "fetch_alphafold": lambda *_: show_alphafold_dialog(self),
+            "ligand_2d": lambda *_: show_ligand_2d_dialog(self),
+            "property_table": lambda *_: show_property_table_dialog(self),
+            "prepare_structure": lambda *_: show_prepare_structure_dialog(self),
+            "save_psex": lambda *_: self.session_save_psex(),
             "save": lambda *_: self.session_save(),
             "save_as": lambda *_: self.session_save_as(),
             "new_session": lambda *_: self._run_cmd("reinitialize"),
@@ -961,7 +982,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             print(f"Telemetry refresh warning: {exc}")
 
     def load_dialog(self, fname, **kwargs):
-        file_dialogs.load_dialog(self, fname, **kwargs)
+        if isinstance(fname, str) and fname.lower().endswith(".psex"):
+            load_psex(self, fname)
+        else:
+            file_dialogs.load_dialog(self, fname, **kwargs)
         self._refresh_header_telemetry(force=True)
         if self.menu_controller is not None:
             self.menu_controller.refresh_recent_menu()
@@ -987,10 +1011,17 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
     def session_save(self):
         if self._current_session_path:
-            self.cmd.save(self._current_session_path)
-            self.show_toast(f"Saved {os.path.basename(self._current_session_path)}")
+            if self._current_session_path.lower().endswith(".psex"):
+                save_psex(self, self._current_session_path)
+            else:
+                self.cmd.save(self._current_session_path)
+                self.show_toast(f"Saved {os.path.basename(self._current_session_path)}")
         else:
             self.session_save_as()
+
+    def session_save_psex(self):
+        dialog = Gtk.FileDialog(title="Save Packed Session (.psex)", initial_name="session.psex")
+        dialog.save(self, None, self._on_session_save_done)
 
     def session_save_as(self):
         dialog = Gtk.FileDialog(title="Save PyMOL Session", initial_name="session.pse")
@@ -1004,7 +1035,11 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         path = gfile.get_path()
         if path:
             self._current_session_path = path
-            self.cmd.save(path)
+            if path.lower().endswith(".psex"):
+                save_psex(self, path)
+            else:
+                self.cmd.save(path)
+                self.show_toast(f"Saved {os.path.basename(path)}")
             self.recent_filenames_add(path)
             if self.menu_controller is not None:
                 self.menu_controller.refresh_recent_menu()

@@ -59,6 +59,17 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.7" date="2026-12-23" type="stable">
+      <description>
+        <p>PyMOLish-Studio parity features implemented natively in GTK4 and Libadwaita.</p>
+        <ul>
+          <li>Added Figure Presets (Contour Cartoon, Balls in Glass, Neon Glow, Frosted Surface, Clay Matte, Ball &amp; Stick, Crystal Mesh), 7 palettes, and 5 background themes</li>
+          <li>Added Fetch AlphaFold DB dialog (by UniProt accession) with pLDDT confidence coloring</li>
+          <li>Added interactive Cairo Ligand 2D Interaction Map linked to 3D viewport zoom and Next Ligand navigation</li>
+          <li>Added Object Property Table with star ratings and CSV export, Prepare Structure audit/repair dialog, and packed .psex sessions</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.0.6" date="2026-12-18" type="stable">
       <description>
         <p>Adds movable Island Command Bar (Ctrl+I), clean-room Scientific Tools (Kyte-Doolittle hydrophobicity, B-factor putty, salt bridges, publication preset), CCDC/COD crystal fetch plugin, Follow System/Light/Dark color scheme preference, responsive Adw.WrapBox + Adw.Breakpoint UI, and authenticated CSRF-hardened MCP server.</p>
