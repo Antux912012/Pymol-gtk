@@ -394,44 +394,75 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         return box
 
     def _build_empty_status(self) -> Gtk.Widget:
-        status = Adw.StatusPage(
+        """Imladris-inspired GNOME HIG welcome card overlaid on the empty viewport."""
+        clamp = Adw.Clamp(maximum_size=560)
+        clamp.set_halign(Gtk.Align.CENTER)
+        clamp.set_valign(Gtk.Align.CENTER)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        card.add_css_class("empty-overlay-card")
+        card.set_margin_start(16)
+        card.set_margin_end(16)
+        card.set_margin_top(16)
+        card.set_margin_bottom(16)
+
+        hero = Adw.StatusPage(
             icon_name="applications-science-symbolic",
-            title="Ready to Visualize",
-            description="Open a structure, fetch from the Protein Data Bank, or type a command below.",
+            title="PyMOL-GTK Studio",
+            description="Native GTK4 / Libadwaita molecular workbench. Start from a file, database, or guided tour.",
         )
-        status.add_css_class("empty-overlay-card")
-        status.set_halign(Gtk.Align.CENTER)
-        status.set_valign(Gtk.Align.CENTER)
+        hero.set_vexpand(False)
+        card.append(hero)
 
-        btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        btn_box.set_halign(Gtk.Align.CENTER)
+        btn_box = Adw.WrapBox(child_spacing=8, line_spacing=8)
+        btn_box.set_align(0.5)
 
-        btn_fetch = Gtk.Button(label="Fetch PDB ID…")
+        btn_fetch = Gtk.Button(label="Fetch PDB…")
         btn_fetch.add_css_class("suggested-action")
         btn_fetch.add_css_class("pill")
         btn_fetch.connect("clicked", lambda _b: self.show_fetch_dialog())
 
-        btn_open = Gtk.Button(label="Open Local File…")
+        btn_af = Gtk.Button(label="Fetch AlphaFold…")
+        btn_af.add_css_class("pill")
+        btn_af.connect("clicked", lambda _b: show_alphafold_dialog(self))
+
+        btn_open = Gtk.Button(label="Open File…")
         btn_open.add_css_class("pill")
         btn_open.connect("clicked", lambda _b: self.file_open())
 
         btn_demo = Gtk.Button(
-            label="Run Demo (1UBQ)",
-            tooltip_text="Fetch 1UBQ online over HTTPS from RCSB PDB and render cartoon",
+            label="Demo (1UBQ)",
+            tooltip_text="Fetch 1UBQ over HTTPS from RCSB PDB and render cartoon",
         )
         btn_demo.add_css_class("pill")
         btn_demo.connect("clicked", lambda _b: self._run_cmd("fetch 1ubq, async=0; as cartoon; util.cbc"))
 
-        btn_tour = Gtk.Button(label="Take a Tour…")
+        btn_tour = Gtk.Button(label="Guided Tour…")
         btn_tour.add_css_class("pill")
         btn_tour.connect("clicked", lambda _b: self.tour_card.start_tour())
 
-        btn_box.append(btn_fetch)
-        btn_box.append(btn_open)
-        btn_box.append(btn_demo)
-        btn_box.append(btn_tour)
-        status.set_child(btn_box)
-        return status
+        for btn in (btn_fetch, btn_af, btn_open, btn_demo, btn_tour):
+            btn_box.append(btn)
+        card.append(btn_box)
+
+        quick_list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        quick_list.add_css_class("boxed-list")
+
+        def _add_row(title: str, subtitle: str, icon: str, cb):
+            row = Adw.ActionRow(title=title, subtitle=subtitle, activatable=True)
+            row.add_prefix(Gtk.Image.new_from_icon_name(icon))
+            row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+            row.connect("activated", lambda _r: cb())
+            quick_list.append(row)
+
+        _add_row("Ligand 2D Interaction Map", "Inspect pockets and click residues to focus in 3D", "view-grid-symbolic", lambda: show_ligand_2d_dialog(self))
+        _add_row("Object Property Table", "Compare atoms, MW, ligands, ratings &amp; export CSV", "view-list-symbolic", lambda: show_property_table_dialog(self))
+        _add_row("Prepare Structure", "Audit altlocs, waters, additives &amp; add hydrogens", "document-properties-symbolic", lambda: show_prepare_structure_dialog(self))
+        _add_row("Command Reference (F1)", "Browse every PyMOL command and signature", "help-browser-symbolic", self.show_command_reference)
+        card.append(quick_list)
+
+        clamp.set_child(card)
+        return clamp
 
     def _build_command_drawer(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)

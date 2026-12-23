@@ -157,11 +157,18 @@ def build_guided_tour_card(win) -> Gtk.Widget:
             "scene F1, store",
         ),
         (
-            "5 / 5 · Render, Ray-Trace & Command Reference",
+            "5 / 6 · Studio Presets, AlphaFold & Ligand 2D",
+            "Open Presets in the floating Island Command Bar (or the Studio menu) for Figure Presets, "
+            "7 palettes, AlphaFold DB fetching, Ligand 2D maps, Object Property Table, and packed .psex sessions.",
+            "Show Clean Cartoon",
+            "hide surface; show cartoon, tour_pep; util.cbc; orient",
+        ),
+        (
+            "6 / 6 · Render, Ray-Trace & Command Reference",
             "Use the Camera button in the header bar for fast Draw or publication Ray-tracing, "
             "and open Help → Command Reference (F1) to browse every PyMOL command.",
-            "Reset to Clean Cartoon",
-            "hide surface; as cartoon; util.cbc; orient",
+            "Reset Camera",
+            "show cartoon, tour_pep; orient; mstop",
         ),
     ]
 

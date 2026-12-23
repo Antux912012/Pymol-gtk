@@ -132,78 +132,84 @@ def apply_background(gui, bg_name: str):
 
 def apply_figure_preset(gui, preset_id: str):
     """Apply signature figure presets inspired by pymolish-studio."""
+    def _safe_set(c, key, val):
+        try:
+            c.set(key, val)
+        except Exception:
+            pass
+
     def _do():
         c = gui.cmd
         target = _target_sel(gui)
         if preset_id == "contour_cartoon":
             c.hide("everything", target)
             c.show("cartoon", f"({target}) and polymer")
-            c.set("cartoon_fancy_helices", 1)
-            c.set("cartoon_smooth_loops", 1)
-            c.set("cartoon_outline", 0.12)
-            c.set("ray_trace_mode", 1)
-            c.set("ambient", 0.45)
-            c.set("spec_reflect", 0.15)
+            _safe_set(c, "cartoon_fancy_helices", 1)
+            _safe_set(c, "cartoon_smooth_loops", 1)
+            _safe_set(c, "cartoon_outline", 0.12)
+            _safe_set(c, "ray_trace_mode", 1)
+            _safe_set(c, "ambient", 0.45)
+            _safe_set(c, "spec_reflect", 0.15)
         elif preset_id == "balls_in_glass":
             c.hide("everything", target)
             c.show("sticks", target)
             c.show("spheres", target)
-            c.set("stick_radius", 0.12)
-            c.set("sphere_scale", 0.28)
+            _safe_set(c, "stick_radius", 0.12)
+            _safe_set(c, "sphere_scale", 0.28)
             c.show("surface", f"({target}) and polymer")
-            c.set("transparency", 0.72)
-            c.set("surface_quality", 1)
-            c.set("spec_reflect", 0.9)
-            c.set("shininess", 60)
+            _safe_set(c, "transparency", 0.72)
+            _safe_set(c, "surface_quality", 1)
+            _safe_set(c, "spec_reflect", 0.9)
+            _safe_set(c, "shininess", 60)
         elif preset_id == "neon_glow":
             c.set_color("pmg_night", BACKGROUNDS["Night"])
             c.bg_color("pmg_night")
             c.hide("everything", target)
             c.show("cartoon", f"({target}) and polymer")
             c.show("sticks", f"({target}) and organic")
-            c.set("ambient", 0.85)
-            c.set("direct", 0.35)
-            c.set("spec_reflect", 0.8)
-            c.set("depth_cue", 1)
-            c.set("fog_start", 0.4)
-            c.set("cartoon_fancy_helices", 1)
+            _safe_set(c, "ambient", 0.85)
+            _safe_set(c, "direct", 0.35)
+            _safe_set(c, "spec_reflect", 0.8)
+            _safe_set(c, "depth_cue", 1)
+            _safe_set(c, "fog_start", 0.4)
+            _safe_set(c, "cartoon_fancy_helices", 1)
         elif preset_id == "frosted_surface":
             c.hide("everything", target)
             c.show("surface", f"({target}) and polymer")
-            c.set("transparency", 0.35)
-            c.set("spec_reflect", 0.15)
-            c.set("shininess", 8)
-            c.set("ambient", 0.55)
+            _safe_set(c, "transparency", 0.35)
+            _safe_set(c, "spec_reflect", 0.15)
+            _safe_set(c, "shininess", 8)
+            _safe_set(c, "ambient", 0.55)
         elif preset_id == "clay_matte":
             c.hide("everything", target)
             c.show("cartoon", f"({target}) and polymer")
             c.show("surface", f"({target}) and polymer")
-            c.set("transparency", 0.0)
-            c.set("spec_reflect", 0.0)
-            c.set("shininess", 0)
-            c.set("ambient", 0.65)
-            c.set("ray_shadows", 1)
+            _safe_set(c, "transparency", 0.0)
+            _safe_set(c, "spec_reflect", 0.0)
+            _safe_set(c, "shininess", 0)
+            _safe_set(c, "ambient", 0.65)
+            _safe_set(c, "ray_shadows", 1)
         elif preset_id == "ball_and_stick":
             c.hide("everything", target)
             c.show("sticks", target)
             c.show("spheres", target)
-            c.set("stick_radius", 0.12)
-            c.set("sphere_scale", 0.25)
-            c.set("valence", 1)
+            _safe_set(c, "stick_radius", 0.12)
+            _safe_set(c, "sphere_scale", 0.25)
+            _safe_set(c, "valence", 1)
         elif preset_id == "crystal_mesh":
             c.hide("everything", target)
             c.show("cartoon", f"({target}) and polymer")
             c.show("mesh", f"({target}) and polymer")
-            c.set("mesh_width", 0.5)
-            c.set("cartoon_fancy_helices", 1)
+            _safe_set(c, "mesh_width", 0.5)
+            _safe_set(c, "cartoon_fancy_helices", 1)
         elif preset_id == "reset_look":
-            c.set("transparency", 0.0)
-            c.set("cartoon_outline", 0.0)
-            c.set("ray_trace_mode", 0)
-            c.set("ambient", 0.14)
-            c.set("direct", 0.45)
-            c.set("spec_reflect", 0.5)
-            c.set("shininess", 40)
+            _safe_set(c, "transparency", 0.0)
+            _safe_set(c, "cartoon_outline", 0.0)
+            _safe_set(c, "ray_trace_mode", 0)
+            _safe_set(c, "ambient", 0.14)
+            _safe_set(c, "direct", 0.45)
+            _safe_set(c, "spec_reflect", 0.5)
+            _safe_set(c, "shininess", 40)
 
     gui.push_undo_checkpoint(f"Preset {preset_id}")
     _run_gl(gui, _do, f"Applied preset: {preset_id.replace('_', ' ').title()}")
@@ -255,7 +261,7 @@ def load_psex(gui, src_path: str):
 # ---------------------------------------------------------------------------
 def show_alphafold_dialog(gui):
     """Open GNOME HIG dialog to fetch an AlphaFold model by UniProt accession."""
-    win = Adw.Window(title="Fetch AlphaFold Model", transient_for=gui.window, modal=True)
+    win = Adw.Window(title="Fetch AlphaFold Model", transient_for=gui, modal=True)
     win.set_default_size(420, 260)
 
     tv = Adw.ToolbarView()
@@ -303,10 +309,12 @@ def show_alphafold_dialog(gui):
             try:
                 urllib.request.urlretrieve(url, out_path)
             except (urllib.error.URLError, OSError) as exc:
-                GLib.idle_add(lambda: (
-                    btn_fetch.set_sensitive(True),
-                    status_lbl.set_text(f"Download failed: {exc}"),
-                ))
+                err_msg = f"Download failed: {exc}"
+                def _on_err():
+                    btn_fetch.set_sensitive(True)
+                    status_lbl.set_text(err_msg)
+                    return False
+                GLib.idle_add(_on_err)
                 return
 
             def _load_on_main():
@@ -413,7 +421,7 @@ def show_ligand_2d_dialog(gui):
 
     state = {"idx": 0, "contacts": [], "nodes": []}
 
-    win = Adw.Window(title="Ligand 2D Interaction Map", transient_for=gui.window)
+    win = Adw.Window(title="Ligand 2D Interaction Map", transient_for=gui)
     win.set_default_size(560, 520)
 
     tv = Adw.ToolbarView()
@@ -587,7 +595,7 @@ def show_property_table_dialog(gui):
             "star": bool(ratings.get(obj, False)),
         })
 
-    win = Adw.Window(title="Object Property Table", transient_for=gui.window)
+    win = Adw.Window(title="Object Property Table", transient_for=gui)
     win.set_default_size(680, 420)
 
     tv = Adw.ToolbarView()
@@ -673,7 +681,7 @@ def show_prepare_structure_dialog(gui):
     n_add = c.count_atoms(f"({src_obj}) and ({ADDITIVES_SEL})")
     n_h = c.count_atoms(f"({src_obj}) and hydro")
 
-    win = Adw.Window(title="Prepare Structure", transient_for=gui.window, modal=True)
+    win = Adw.Window(title="Prepare Structure", transient_for=gui, modal=True)
     win.set_default_size(460, 380)
 
     tv = Adw.ToolbarView()
