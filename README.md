@@ -1,3 +1,8 @@
+<!-- gnome51-latest-release -->
+> **Latest Release (`v0.0.10` — GNOME 51 / Python 3.14):** Migrated to `org.gnome.Platform//51` with harmonized version metadata, updated Flatpak/Snapcraft packaging, and AppStream release notes.  
+> [GitHub Release](https) · [Snapcraft](//github.com/Antux912012/Pymol-gtk/releases/tag/gnome51:https://snapcraft.io/pymol-gtk)
+<!-- /gnome51-latest-release -->
+
 <p align="center">
   <img src="flatpak/icons/128x128/io.github.antux912012.PyMOLGTK.png" width="128" height="128" alt="PyMOL-GTK Icon">
 </p>
