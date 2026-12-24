@@ -6,7 +6,7 @@
 #   snapcraft upload-metadata pymol-gtk_<ver>_amd64.snap --force
 name: pymol-gtk
 base: core26
-version: "0.0.8"
+version: "0.0.9"
 summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
 description: |
   PyMOL-GTK is an unofficial, experimental GNU/Linux GTK4 and Libadwaita port
