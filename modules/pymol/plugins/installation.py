@@ -152,6 +152,9 @@ def get_plugdir(parent=None):
         return plugdirs[0]
 
     import sys
+    if 'pmg_gtk.mimic_tk' in sys.modules:
+        return plugdirs[0]
+
     if 'pmg_qt.mimic_tk' in sys.modules:
         from pymol.Qt import QtWidgets
         value, result = QtWidgets.QInputDialog.getItem(None,
@@ -347,7 +350,11 @@ def installPluginFromFile(ofile, parent=None, plugdir=None):
         if askyesno('Citation Required', 'This plugin requires citation. Show information now?'
                 '\n\n(You can always get this information from the Plugin Manager, click the "Info" button there)',
                 parent=parent):
-            from .managergui import plugin_info_dialog
-            plugin_info_dialog(parent, info)
+            import sys
+            if 'pmg_gtk.mimic_tk' in sys.modules:
+                showinfo(info.name, info.get_citation() if hasattr(info, 'get_citation') else 'See Plugin Manager for citation details.', parent=parent)
+            else:
+                from .managergui import plugin_info_dialog
+                plugin_info_dialog(parent, info)
 
 # vi:expandtab:smarttab:sw=4

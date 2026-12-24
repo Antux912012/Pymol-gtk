@@ -178,7 +178,9 @@ def show_export_r_dialog(gui):
                 if mode in (1, 2):
                     pdb_name = f"{base}.pdb"
                     pdb_path = os.path.join(out_dir, pdb_name)
-                    gui._call_with_opengl_context(lambda: gui.cmd.save(pdb_path))
+                    gui._call_with_opengl_context(
+                        lambda: gui.cmd.save(pdb_path, selection=default_name)
+                    )
                     r3d_name = f"{base}_r3dmol.R"
                     r3d_path = os.path.join(out_dir, r3d_name)
                     with open(r3d_path, "w", encoding="utf-8") as fh:

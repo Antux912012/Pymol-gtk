@@ -155,7 +155,7 @@ def show_plugin_manager_dialog(parent):
                     err.present(dlg)
                     return
                 try:
-                    fname = repository.fetchscript(url)
+                    fname = repository.fetchscript(url, run=0)
                     if fname:
                         installation.installPluginFromFile(fname)
                         _rebuild()

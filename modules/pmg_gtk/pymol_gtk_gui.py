@@ -1324,13 +1324,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             return
         path = gfile.get_path()
         if path:
-            w = int(self.spin_w.get_value())
-            h = int(self.spin_h.get_value())
-            dpi = int(self.spin_dpi.get_value())
-            if self.sw_opaque.get_active():
+            w = int(getattr(self, "_render_w", None).get_value()) if hasattr(self, "_render_w") else 1280
+            h = int(getattr(self, "_render_h", None).get_value()) if hasattr(self, "_render_h") else 800
+            dpi = int(getattr(self, "_render_dpi", None).get_value()) if hasattr(self, "_render_dpi") else 300
+            transparent = bool(getattr(self, "_render_transparent", None).get_active()) if hasattr(self, "_render_transparent") else False
+            if transparent:
                 self.cmd.set("ray_opaque_background", 0)
+            else:
+                self.cmd.set("ray_opaque_background", 1)
             self.cmd.png(path, width=w, height=h, dpi=dpi, ray=1)
-            self.show_toast(f"Saved {gfile.get_basename()}")
+            self.show_toast(f"Saved {os.path.basename(path)} ({w}×{h} @ {dpi} DPI)")
 
     def _copy_image(self, _self=None):
         def _do_copy():
