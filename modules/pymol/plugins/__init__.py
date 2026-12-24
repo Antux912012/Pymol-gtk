@@ -16,7 +16,11 @@ from .legacysupport import *
 
 # variables
 
-PYMOLPLUGINSRC = os.path.expanduser('~/.pymolpluginsrc.py')
+if os.environ.get('FLATPAK_ID') or os.environ.get('SNAP'):
+    _xdg_cfg = os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config')
+    PYMOLPLUGINSRC = os.path.join(_xdg_cfg, 'pymol', 'pymolpluginsrc.py')
+else:
+    PYMOLPLUGINSRC = os.path.expanduser('~/.pymolpluginsrc.py')
 
 preferences = {
     'verbose': False,

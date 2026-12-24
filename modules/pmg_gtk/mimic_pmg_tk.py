@@ -117,10 +117,19 @@ class PMGFakeApp:
         self.menuBar = _FakeMenuBar(win)
 
     def execute(self, func, *args, **kwargs):
+        if isinstance(func, str):
+            return self.root._call_in_gui_thread(self.root._run_cmd, func)
         if not callable(func):
-            raise TypeError("PMGFakeApp.execute() requires a callable, not str")
+            raise TypeError("PMGFakeApp.execute() requires a callable or str command")
         return self.root._call_in_gui_thread(func, *args, **kwargs)
 
     def my_show(self, win, center=1):
         if hasattr(win, "present"):
-            win.present(self.root)
+            try:
+                win.present(self.root)
+            except TypeError:
+                win.present()
+        elif hasattr(win, "show"):
+            win.show()
+        elif hasattr(win, "deiconify"):
+            win.deiconify()

@@ -28,6 +28,7 @@ from .inspector_panels import WizardPanel
 from .island_bar import IslandCommandBar
 from .layers_panel import LayersPanel
 from .managergui_gtk import show_plugin_manager_dialog
+from .measurements_dialog import show_measurements_dialog
 from .mcp_server import PyMOLMCPServer
 from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
@@ -749,6 +750,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         sec_studio.append("Prepare Structure…", "win.prepare_structure")
         sec_studio.append("PDB & Python Studio…", "win.pdb_python_studio")
         sec_studio.append("Export to R (rgl / r3dmol)…", "win.export_r")
+        sec_studio.append("Measurements & Contacts…", "win.measurements")
         sec_studio.append("Save Packed Session (.psex)…", "win.save_psex")
         menu.append_section("Studio", sec_studio)
 
@@ -780,6 +782,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "prepare_structure": lambda *_: show_prepare_structure_dialog(self),
             "pdb_python_studio": lambda *_: show_pdb_python_editor(self),
             "export_r": lambda *_: show_export_r_dialog(self),
+            "measurements": lambda *_: show_measurements_dialog(self),
             "save_psex": lambda *_: self.session_save_psex(),
             "save": lambda *_: self.session_save(),
             "save_as": lambda *_: self.session_save_as(),

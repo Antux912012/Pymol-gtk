@@ -21,11 +21,14 @@ class BadInstallationFile(Exception):
 
 def get_default_user_plugin_path():
     r'''
-    User plugin directory defaults to ~/.pymol/startup on Linux and to
-    %APPDATA%\pymol\startup on windows.
+    User plugin directory defaults to ~/.pymol/startup on Linux, XDG data dir
+    under Flatpak/Snap confinement, and %APPDATA%\pymol\startup on Windows.
     '''
     if 'APPDATA' in os.environ:
         return os.path.join(os.environ['APPDATA'], 'pymol', 'startup')
+    if os.environ.get('FLATPAK_ID') or os.environ.get('SNAP'):
+        xdg_data = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
+        return os.path.join(xdg_data, 'pymol', 'startup')
     return os.path.expanduser('~/.pymol/startup')
 
 def is_writable(dirname):
