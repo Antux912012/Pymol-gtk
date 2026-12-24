@@ -10,6 +10,7 @@ import gi
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gio", "2.0")
+gi.require_version("GLib", "2.0")
 gi.require_version("Gtk", "4.0")
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
@@ -301,7 +302,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         tab_strip.set_margin_end(6)
 
         self.tab_bar = Adw.TabBar(view=self.tab_view)
-        self.tab_bar.set_autohide(False)
+        self.tab_bar.set_autohide(True)
         self.tab_bar.set_expand_tabs(False)
         self.tab_bar.set_hexpand(True)
         tab_strip.append(self.tab_bar)
@@ -457,11 +458,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             row.connect("activated", lambda _r: cb())
             quick_list.append(row)
 
-        _add_row("Ligand 2D Interaction Map", "Inspect pockets and click residues to focus in 3D", "view-grid-symbolic", lambda: show_ligand_2d_dialog(self))
-        _add_row("Object Property Table", "Compare atoms, MW, ligands, ratings &amp; export CSV", "view-list-symbolic", lambda: show_property_table_dialog(self))
-        _add_row("Prepare Structure", "Audit altlocs, waters, additives &amp; add hydrogens", "document-properties-symbolic", lambda: show_prepare_structure_dialog(self))
         _add_row("PDB &amp; Python Studio", "Live .pdb editor &amp; Python script editor with autocompletion", "text-x-generic-symbolic", lambda: show_pdb_python_editor(self))
-        _add_row("Export to R (rgl / r3dmol)", "Export 3D OpenGL mesh or PDB with R &amp; Quarto scripts", "document-send-symbolic", lambda: show_export_r_dialog(self))
         _add_row("Command Reference (F1)", "Browse every PyMOL command and signature", "help-browser-symbolic", self.show_command_reference)
         card.append(quick_list)
 
@@ -597,6 +594,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         line = (line or "").strip()
         if line:
             self._pml_history.append(line)
+            if len(self._pml_history) > 1000:
+                del self._pml_history[:-1000]
 
     def _apply_style_rep(self, rep: str):
         target = "sele" if "sele" in (self.cmd.get_names("selections") or []) and self.cmd.count_atoms("sele") > 0 else "all"
@@ -908,8 +907,16 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.sequence_strip.refresh_chains(force=True)
         self.seq_revealer.set_reveal_child(active)
 
+    _NON_MUTATING_CMDS = frozenset({
+        "orient", "zoom", "center", "reset", "get_view", "set_view", "turn", "move",
+        "rock", "mplay", "mstop", "mpng", "forward", "backward", "rewind", "ending",
+        "unpick", "deselect", "enable", "disable", "help", "ls", "pwd", "cd", "print",
+    })
+
     def _run_cmd(self, command: str):
-        self.push_undo_checkpoint(command.split()[0] if command.strip() else "cmd")
+        first_tok = command.strip().split()[0].lower().rstrip(",;") if command.strip() else ""
+        if first_tok and first_tok not in self._NON_MUTATING_CMDS:
+            self.push_undo_checkpoint(first_tok)
         self.record_pml(command)
         try:
             self.cmd.do(command)

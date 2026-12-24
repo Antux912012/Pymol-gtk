@@ -71,7 +71,7 @@ class IslandCommandBar(Gtk.Box):
 
         btn_rock = Gtk.ToggleButton(label="Rock", tooltip_text="Toggle gentle 3D rock")
         btn_rock.add_css_class("flat")
-        btn_rock.connect("toggled", lambda b: self.gui._run_cmd("rock" if b.get_active() else "mstop"))
+        btn_rock.connect("toggled", lambda _b: self.gui._run_cmd("rock"))
         self._body.append(btn_rock)
 
         btn_presets = Gtk.MenuButton(label="Presets", tooltip_text="Figure presets, palettes & Studio tools")

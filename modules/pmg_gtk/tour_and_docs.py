@@ -129,28 +129,28 @@ def build_guided_tour_card(win) -> Gtk.Widget:
     """Create a non-blocking floating Guided Tour card overlaid on the 3D viewport."""
     steps = [
         (
-            "1 / 5 · Welcome to PyMOL-GTK",
+            "1 / 6 · Welcome to PyMOL-GTK",
             "PyMOL-GTK pairs PyMOL's native OpenGL 3D viewport with a fast GNOME/Libadwaita shell. "
             "Let's load a sample peptide so you can test the interface live.",
             "Load Sample Peptide",
             "fab ACDEFGHIK, tour_pep; orient; as cartoon; util.cbc",
         ),
         (
-            "2 / 5 · Quick Style & Representations",
+            "2 / 6 · Quick Style & Representations",
             "Use the Quick Style button (palette icon in the header bar) to switch representations "
             "(Cartoon, Sticks, Surface), coloring (By Chain, Rainbow, B-Factor), and background without typing.",
             "Try Sticks + Rainbow",
             "as sticks; spectrum count, rainbow, tour_pep; orient",
         ),
         (
-            "3 / 5 · Quick Command Palette (Ctrl+K)",
+            "3 / 6 · Quick Command Palette (Ctrl+K)",
             "Press Ctrl+K anywhere to open the Quick Command Palette. Search any PyMOL command, "
             "inspect its arguments, or type a 4-character PDB ID (like 1UBQ) to fetch it directly.",
             "Show Cartoon + Surface",
             "as cartoon; show surface, tour_pep; set transparency, 0.45",
         ),
         (
-            "4 / 5 · Builder, Scenes & Volume Sidebar",
+            "4 / 6 · Builder, Scenes & Volume Sidebar",
             "Press F8 (or the sidebar button) to open the Utility Inspector: build fragments, save/recall "
             "camera scenes with thumbnails, edit volume ramps, or search all PyMOL settings.",
             "Store Scene F1",

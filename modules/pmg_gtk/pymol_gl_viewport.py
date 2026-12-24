@@ -109,16 +109,24 @@ class PyMOLGLViewport(Gtk.Widget):
 
     def __enter__(self):
         if self._egl is not None:
-            self._egl.make_current()
-            pymol._cmd._pushValidContext(self.cmd._COb)
+            try:
+                self._egl.make_current()
+                pymol._cmd._pushValidContext(self.cmd._COb)
+            except Exception as exc:
+                print(f"GL make_current warning: {exc}")
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if self._egl is not None:
             try:
                 pymol._cmd._popValidContext(self.cmd._COb)
+            except Exception:
+                pass
             finally:
-                self._egl.done_current()
+                try:
+                    self._egl.done_current()
+                except Exception:
+                    pass
 
     def _set_idle_interval(self, interval_ms: int):
         if self._idle_source_id:

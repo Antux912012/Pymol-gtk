@@ -2,6 +2,7 @@
 """Export active PyMOL-GTK 3D molecule for R (rgl OpenGL, r3dmol WebGL, Quarto)."""
 
 import os
+import re
 
 import gi
 
@@ -152,11 +153,13 @@ def show_export_r_dialog(gui):
             if not out_dir:
                 return
 
-            base = name_row.get_text().strip() or default_name
+            raw_base = name_row.get_text().strip() or default_name
+            base = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_base).strip("._") or "molecule"
             mode = mode_row.get_selected()  # 0=rgl, 1=r3dmol, 2=both
             rep_styles = ("cartoon", "sticks", "spheres", "surface")
             rep_style = rep_styles[min(rep_row.get_selected(), len(rep_styles) - 1)]
-            color_hex = color_row.get_text().strip() or "#88C0D0"
+            raw_color = color_row.get_text().strip()
+            color_hex = raw_color if re.fullmatch(r"#[0-9A-Fa-f]{6}", raw_color) else "#88C0D0"
 
             written = []
             primary_r = None

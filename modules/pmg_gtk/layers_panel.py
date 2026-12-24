@@ -1,5 +1,9 @@
 """Original PyMOL-style Objects & Layers Panel (A / S / H / L / C) for GTK4."""
 
+import gi
+
+gi.require_version("Gio", "2.0")
+gi.require_version("Gtk", "4.0")
 from gi.repository import Gio, Gtk
 
 

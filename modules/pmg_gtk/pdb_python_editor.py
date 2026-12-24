@@ -243,13 +243,20 @@ def show_pdb_python_editor(gui):
         raw = pdb_cache["raw"]
         if not q:
             pdb_buf.set_text(raw)
+            btn_apply_pdb.set_sensitive(True)
+            btn_apply_pdb.set_tooltip_text("Replace the 3D object with the edited PDB text")
             _update_pdb_stats(raw)
             return
         filtered = "\n".join(ln for ln in raw.splitlines() if q in ln.upper())
         pdb_buf.set_text(filtered)
+        btn_apply_pdb.set_sensitive(False)
+        btn_apply_pdb.set_tooltip_text("Clear filter before applying to 3D to avoid deleting hidden lines")
         _update_pdb_stats(filtered)
 
     def _apply_pdb(*_args):
+        if pdb_filter.get_text().strip():
+            gui.show_toast("Clear the filter before applying edits to 3D")
+            return
         start, end = pdb_buf.get_bounds()
         text = pdb_buf.get_text(start, end, True)
         if not text.strip():

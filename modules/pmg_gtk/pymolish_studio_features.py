@@ -10,6 +10,7 @@ import csv
 import gzip
 import math
 import os
+import re
 import tempfile
 import threading
 import urllib.error
@@ -297,47 +298,59 @@ def show_alphafold_dialog(gui):
 
     def _start_fetch(*_args):
         acc = entry_row.get_text().strip().upper()
-        if not acc:
-            status_lbl.set_text("Enter a valid UniProt accession ID.")
+        if not re.fullmatch(r"[A-Z0-9_-]{3,20}", acc):
+            status_lbl.set_text("Enter a valid UniProt accession ID (letters, digits, _, -).")
             return
         btn_fetch.set_sensitive(False)
         status_lbl.set_text(f"Downloading AF-{acc}-F1-model_v4.pdb…")
 
         def _worker():
             url = f"https://alphafold.ebi.ac.uk/files/AF-{acc}-F1-model_v4.pdb"
-            out_path = os.path.join(tempfile.gettempdir(), f"AF-{acc}-F1-model_v4.pdb")
+            fd, out_path = tempfile.mkstemp(prefix=f"AF-{acc}-", suffix=".pdb")
+            os.close(fd)
             try:
-                urllib.request.urlretrieve(url, out_path)
-            except (urllib.error.URLError, OSError) as exc:
+                with urllib.request.urlopen(url, timeout=20) as resp, open(out_path, "wb") as dst:
+                    while chunk := resp.read(65536):
+                        dst.write(chunk)
+            except (urllib.error.URLError, OSError, TimeoutError) as exc:
+                if os.path.exists(out_path):
+                    os.remove(out_path)
                 err_msg = f"Download failed: {exc}"
                 def _on_err():
-                    btn_fetch.set_sensitive(True)
-                    status_lbl.set_text(err_msg)
+                    if win.get_visible():
+                        btn_fetch.set_sensitive(True)
+                        status_lbl.set_text(err_msg)
                     return False
                 GLib.idle_add(_on_err)
                 return
 
             def _load_on_main():
                 obj_name = f"AF_{acc}"
-                def _gl():
-                    c = gui.cmd
-                    c.load(out_path, obj_name)
-                    c.show("cartoon", obj_name)
-                    if switch_plddt.get_active():
-                        palette = (
-                            ("af_vhigh", [0.000, 0.325, 0.839], "b > 90"),
-                            ("af_conf", [0.396, 0.796, 0.953], "b > 70 and b <= 90"),
-                            ("af_low", [1.000, 0.859, 0.075], "b > 50 and b <= 70"),
-                            ("af_vlow", [1.000, 0.490, 0.271], "b <= 50"),
-                        )
-                        for cname, rgb, expr in palette:
-                            c.set_color(cname, rgb)
-                            c.color(cname, f"({obj_name}) and ({expr})")
-                    c.orient(obj_name)
-                gui._call_with_opengl_context(_gl)
-                gui.viewport.queue_draw()
-                gui.show_toast(f"Loaded AlphaFold model {obj_name}")
-                win.close()
+                try:
+                    def _gl():
+                        c = gui.cmd
+                        c.load(out_path, obj_name)
+                        c.show("cartoon", obj_name)
+                        if switch_plddt.get_active():
+                            palette = (
+                                ("af_vhigh", [0.000, 0.325, 0.839], "b > 90"),
+                                ("af_conf", [0.396, 0.796, 0.953], "b > 70 and b <= 90"),
+                                ("af_low", [1.000, 0.859, 0.075], "b > 50 and b <= 70"),
+                                ("af_vlow", [1.000, 0.490, 0.271], "b <= 50"),
+                            )
+                            for cname, rgb, expr in palette:
+                                c.set_color(cname, rgb)
+                                c.color(cname, f"({obj_name}) and ({expr})")
+                        c.orient(obj_name)
+                    gui._call_with_opengl_context(_gl)
+                    gui.viewport.queue_draw()
+                    gui.show_toast(f"Loaded AlphaFold model {obj_name}")
+                    if win.get_visible():
+                        win.close()
+                finally:
+                    if os.path.exists(out_path):
+                        os.remove(out_path)
+                return False
 
             GLib.idle_add(_load_on_main)
 
@@ -655,8 +668,9 @@ def show_property_table_dialog(gui):
                     w.writeheader()
                     w.writerows(rows_data)
                 gui.show_toast(f"Exported {path}")
-            except GLib.Error:
-                pass
+            except (GLib.Error, OSError) as exc:
+                if not isinstance(exc, GLib.Error):
+                    gui.show_toast(f"CSV export failed: {exc}")
 
         dlg.save(win, None, _done)
 
