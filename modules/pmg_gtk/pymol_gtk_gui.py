@@ -32,6 +32,7 @@ from .menubar import PyMOLMenuController
 from .mimic_pmg_tk import PMGFakeApp
 from .mimic_tk import install_tk_shims
 from .movieexport import show_movie_export_dialog
+from .export_r_dialog import show_export_r_dialog
 from .pdb_python_editor import show_pdb_python_editor
 from .preferences_dialog import PreferencesManager, show_preferences_dialog
 from .properties_dialog import show_properties_dialog
@@ -460,6 +461,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         _add_row("Object Property Table", "Compare atoms, MW, ligands, ratings &amp; export CSV", "view-list-symbolic", lambda: show_property_table_dialog(self))
         _add_row("Prepare Structure", "Audit altlocs, waters, additives &amp; add hydrogens", "document-properties-symbolic", lambda: show_prepare_structure_dialog(self))
         _add_row("PDB &amp; Python Studio", "Live .pdb editor &amp; Python script editor with autocompletion", "text-x-generic-symbolic", lambda: show_pdb_python_editor(self))
+        _add_row("Export to R (rgl / r3dmol)", "Export 3D OpenGL mesh or PDB with R &amp; Quarto scripts", "document-send-symbolic", lambda: show_export_r_dialog(self))
         _add_row("Command Reference (F1)", "Browse every PyMOL command and signature", "help-browser-symbolic", self.show_command_reference)
         card.append(quick_list)
 
@@ -747,6 +749,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         sec_studio.append("Object Property Table…", "win.property_table")
         sec_studio.append("Prepare Structure…", "win.prepare_structure")
         sec_studio.append("PDB & Python Studio…", "win.pdb_python_studio")
+        sec_studio.append("Export to R (rgl / r3dmol)…", "win.export_r")
         sec_studio.append("Save Packed Session (.psex)…", "win.save_psex")
         menu.append_section("Studio", sec_studio)
 
@@ -777,6 +780,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             "property_table": lambda *_: show_property_table_dialog(self),
             "prepare_structure": lambda *_: show_prepare_structure_dialog(self),
             "pdb_python_studio": lambda *_: show_pdb_python_editor(self),
+            "export_r": lambda *_: show_export_r_dialog(self),
             "save_psex": lambda *_: self.session_save_psex(),
             "save": lambda *_: self.session_save(),
             "save_as": lambda *_: self.session_save_as(),
