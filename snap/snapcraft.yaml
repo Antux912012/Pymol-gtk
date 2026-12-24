@@ -1,10 +1,15 @@
 # Snapcraft manifest for PyMOL-GTK (strict confinement on core26 + gnome extension).
 # Designed for both local Podman builds and remote Launchpad builds via:
+#   snapcraft pack --destructive-mode --platform=amd64
 #   snapcraft remote-build --launchpad-accept-public-upload
-# Store publication:
+# Verify squashfs before upload (meta/snap.yaml, meta/gui/icon.png, .desktop, bin):
+#   unsquashfs -cat pymol-gtk_<ver>_amd64.snap meta/snap.yaml
+#   unsquashfs -l pymol-gtk_<ver>_amd64.snap | grep -E 'meta/|usr/bin/'
+# Store publication (authenticate via SNAPCRAFT_STORE_CREDENTIALS; never hardcode creds):
 #   snapcraft upload --release=latest/stable pymol-gtk_<ver>_amd64.snap
 #   snapcraft upload-metadata pymol-gtk_<ver>_amd64.snap --force
 name: pymol-gtk
+title: PyMOL-GTK
 base: core26
 version: "0.0.9"
 summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
@@ -14,12 +19,15 @@ description: |
 
   It replaces PyQt/PySide with native PyGObject (GTK4 + Libadwaita), an offscreen
   EGL OpenGL Compatibility Profile + DMA-BUF/BGRA viewport bridge, XDG Desktop
-  Portal file dialogs, and legacy-hardware optimizations for Intel 4th Gen+ and
-  equivalent AMD GPUs.
+  Portal file dialogs, a movable Island Command Bar, PDB & Python Studio
+  (GtkSource 5 autocompletion), Figure Presets, AlphaFold DB fetching, Ligand 2D
+  interaction maps, Measurements & Contacts, Export to R (rgl / r3dmol / Quarto),
+  and legacy-hardware optimizations for Intel 4th Gen+ and equivalent AMD GPUs.
 
   Experimental, non-commercial software provided "AS IS" to the maximum extent
   permitted by applicable law; not intended for clinical, medical, or diagnostic
-  use. Zero telemetry is collected.
+  use. Zero telemetry is collected; Fetch queries connect over HTTPS to public
+  databases.
   Licensed under the Open-Source PyMOL License (LICENSE) and BSD-3-Clause
   (LICENSE.packaging); see usr/share/licenses/pymol-gtk/NOTICE.
   Trademark & Non-Affiliation Notice: Not affiliated with, endorsed by, or
