@@ -10,7 +10,7 @@ Build the reproducible Debian 13 (Trixie) container image and compile/smoke-test
 ./scripts/podman-build.sh test
 ```
 
-## 2. Flatpak (`org.gnome.Platform//50`)
+## 2. Flatpak (`org.gnome.Platform//51`)
 
 Manifest: `flatpak/io.github.antux912012.PyMOLGTK.yml`
 

@@ -70,7 +70,7 @@ Upstream Open-Source PyMOL ships a PyQt/PySide6 desktop shell (`pmg_qt`) that pu
 
 ## Sandboxed & Native Distribution (Flatpak, FlatPark, Snap & AUR)
 
-PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//50`), **Snap** (`strict` confinement on `core26` with `gnome` extension), and **Arch Linux AUR** (`aur/PKGBUILD`):
+PyMOL-GTK is packaged as sandboxed **Flatpak** (Flathub &amp; FlatPark compliant on `org.gnome.Platform//51`), **Snap** (`strict` confinement on `core26` with `gnome` extension), and **Arch Linux AUR** (`aur/PKGBUILD`):
 - **Flatpak (GitHub / Flathub):** `flatpak/io.github.antux912012.PyMOLGTK.yml` (automated builds in `.github/workflows/build-gtk4-flatpak.yml`, attached to `v0.0.6` as `io.github.antux912012.PyMOLGTK.flatpak`)
 - **FlatPark:** Registered in `Antux912012/flatpark` under `registry/io.github.antux912012.PyMOLGTK/`
 - **Snap:** `snap/snapcraft.yaml` (published on Snapcraft as `pymol-gtk` — `sudo snap install pymol-gtk`, and attached as `pymol-gtk_0.0.6_amd64.snap` on GitHub Releases `v0.0.6`; supports `snapcraft remote-build`)

@@ -1,6 +1,6 @@
 id: io.github.antux912012.PyMOLGTK
 runtime: org.gnome.Platform
-runtime-version: "50"
+runtime-version: "51"
 sdk: org.gnome.Sdk
 command: pymol-gtk
 separate-locales: false
@@ -28,8 +28,8 @@ modules:
       - pip3 install --verbose --exists-action=i --no-index --find-links="file://${PWD}" --prefix=/app --no-build-isolation numpy setuptools wheel
     sources:
       - type: file
-        url: https://files.pythonhosted.org/packages/40/d6/68dd5a83914bbcaf32b3165993f7955979916708cb0156d1e28231e18803/numpy-2.5.5-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-        sha256: 824025655df929268bfe6b47ed91a00d14209a6f760847cf150be446829e1ce4
+        url: https://files.pythonhosted.org/packages/a4/1f/fcdce1061fba2bfb2e9bfda01fbd8132d5f7522a4f7c8e2b2f629d54ee38/numpy-2.5.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+        sha256: c48960d420e90cf305cb1fde0d4e6082cc90512cda87a9acf0b6e04e91cf4abe
       - type: file
         url: https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl
         sha256: ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
@@ -90,7 +90,7 @@ modules:
   - name: pymol-gtk
     buildsystem: simple
     build-commands:
-      - PYTHONPATH=/app/lib/python3.13/site-packages CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True --config-settings vmd-plugins=False .
+      - PYTHONPATH=/app/lib/python3.14/site-packages CPPFLAGS="-I/app/include" CXXFLAGS="-I/app/include" LDFLAGS="-L/app/lib -Wl,-rpath=/app/lib" CMAKE_PREFIX_PATH=/app PREFIX_PATH=/app pip3 install --verbose --no-build-isolation --no-deps --no-index --prefix=/app --config-settings json=True --config-settings vmd-plugins=False .
       - install -Dm755 flatpak/pymol-gtk-launcher /app/bin/pymol-gtk
       - install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop /app/share/applications/io.github.antux912012.PyMOLGTK.desktop
       - install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml /app/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml

@@ -17,5 +17,5 @@ LICENSE BOUNDARIES
 2. PyMOL-GTK UI (`modules/pmg_gtk/`), EGL Bridge (`src/gtk_gl/`), Flatpak & CI:
    Copyright (c) 2026 Antonio De Gaetano (`BSD-3-Clause`, `LICENSE.packaging`).
 3. Bundled Runtime & Libraries:
-   - `org.gnome.Platform//50` (GTK4 `LGPL-2.1-or-later`, Libadwaita `LGPL-2.1-or-later`, Python 3.13 `PSF-2.0`).
+   - `org.gnome.Platform//51` (GTK4 `LGPL-2.1-or-later`, Libadwaita `LGPL-2.1-or-later`, Python 3.14 `PSF-2.0`).
    - `numpy` (`BSD-3-Clause`), `glm` (`MIT`), `nlohmann-json` (`MIT`), `msgpack-cxx` (`BSL-1.0`), `mmtf-cpp` (`MIT`), `glew` (`BSD-3-Clause AND MIT`).
