@@ -59,6 +59,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.13" date="2026-12-25" type="stable">
+      <description>
+        <p>Replace missing GNOME 51 symbolic icon preferences-desktop-symbolic with preferences-system-symbolic, escape unescaped ampersands in Adw.PreferencesGroup and Adw.SwitchRow markup titles, and add a 50 MiB download cap with temp-file cleanup on AlphaFold PDB fetches.</p>
+      </description>
+    </release>
     <release version="0.0.12" date="2026-12-25" type="stable">
       <description>
         <p>Urgent fix restoring self.layers_split.set_content(self.split_view) so the 3D EGL OpenGL viewport, tab bar, and command drawer are mounted and visible (fixing invisible fetched molecules regression introduced in 76bb5765), and remove stale legacy SVG icon so the official PNG icon is used everywhere.</p>

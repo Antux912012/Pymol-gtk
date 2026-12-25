@@ -396,7 +396,7 @@ def file_save(parent):
     dlg, box, btn_ok = _make_dialog("Export Molecule", width=420)
     btn_ok.set_label("Choose File…")
 
-    grp = Adw.PreferencesGroup(title="Selection & State")
+    grp = Adw.PreferencesGroup(title="Selection &amp; State")
     choices = ["(all)"] + names
     combo_sel = Adw.ComboRow(title="Selection", model=Gtk.StringList.new(choices))
     spin_state = Adw.SpinRow.new_with_range(-1, 10000, 1)

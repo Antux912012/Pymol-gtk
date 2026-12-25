@@ -308,9 +308,14 @@ def show_alphafold_dialog(gui):
             url = f"https://alphafold.ebi.ac.uk/files/AF-{acc}-F1-model_v4.pdb"
             fd, out_path = tempfile.mkstemp(prefix=f"AF-{acc}-", suffix=".pdb")
             os.close(fd)
+            _MAX_AF_BYTES = 50 * 1024 * 1024
             try:
+                total = 0
                 with urllib.request.urlopen(url, timeout=20) as resp, open(out_path, "wb") as dst:
                     while chunk := resp.read(65536):
+                        total += len(chunk)
+                        if total > _MAX_AF_BYTES:
+                            raise OSError("Downloaded AlphaFold file exceeds 50 MiB limit")
                         dst.write(chunk)
             except (urllib.error.URLError, OSError, TimeoutError) as exc:
                 if os.path.exists(out_path):
@@ -724,7 +729,7 @@ def show_prepare_structure_dialog(gui):
         active=n_solv > 0,
     )
     sw_add = Adw.SwitchRow(
-        title=f"Remove buffer ions & additives ({n_add} atoms)",
+        title=f"Remove buffer ions &amp; additives ({n_add} atoms)",
         active=n_add > 0,
     )
     sw_hyd = Adw.SwitchRow(

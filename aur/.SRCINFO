@@ -1,6 +1,6 @@
 pkgbase = pymol-gtk
 	pkgdesc = Unofficial community GTK4/Libadwaita port of Open-Source PyMOL for GNOME (zero Qt/KDE)
-	pkgver = 0.0.12
+	pkgver = 0.0.13
 	pkgrel = 1
 	url = https://github.com/Antux912012/Pymol-gtk
 	arch = x86_64
@@ -28,7 +28,7 @@ pkgbase = pymol-gtk
 	depends = libpng
 	depends = libxml2
 	provides = pymol-gtk
-	source = pymol-gtk-0.0.12.tar.gz::https://github.com/Antux912012/Pymol-gtk/archive/refs/tags/v0.0.12.tar.gz
+	source = pymol-gtk-0.0.13.tar.gz::https://github.com/Antux912012/Pymol-gtk/archive/refs/tags/v0.0.13.tar.gz
 	sha256sums = SKIP
 
 pkgname = pymol-gtk

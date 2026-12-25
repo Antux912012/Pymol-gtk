@@ -94,7 +94,7 @@ def show_preferences_dialog(gui):
     dlg = Adw.PreferencesDialog(title="Preferences", content_width=620, content_height=540)
 
     # Page 1: Interface & Tour
-    page_ui = Adw.PreferencesPage(title="Interface", icon_name="preferences-desktop-symbolic")
+    page_ui = Adw.PreferencesPage(title="Interface", icon_name="preferences-system-symbolic")
 
     grp_theme = Adw.PreferencesGroup(
         title="Appearance",
