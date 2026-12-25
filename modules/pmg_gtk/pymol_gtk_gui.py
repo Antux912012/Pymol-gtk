@@ -272,6 +272,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         # Collapsible Left Utility Drawer (Adw.OverlaySplitView)
         self.split_view = Adw.OverlaySplitView()
+        self.layers_split.set_content(self.split_view)
         self.split_view.set_show_sidebar(False)
         self.split_view.set_min_sidebar_width(240)
         self.split_view.set_max_sidebar_width(300)

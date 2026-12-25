@@ -11,7 +11,7 @@
 name: pymol-gtk
 title: PyMOL-GTK
 base: core26
-version: "0.0.11"
+version: "0.0.12"
 summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
 description: |
   PyMOL-GTK is an unofficial, experimental GNU/Linux GTK4 and Libadwaita port

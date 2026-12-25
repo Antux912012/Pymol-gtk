@@ -59,6 +59,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.0.12" date="2026-12-25" type="stable">
+      <description>
+        <p>Urgent fix restoring self.layers_split.set_content(self.split_view) so the 3D EGL OpenGL viewport, tab bar, and command drawer are mounted and visible (fixing invisible fetched molecules regression introduced in 76bb5765), and remove stale legacy SVG icon so the official PNG icon is used everywhere.</p>
+      </description>
+    </release>
     <release version="0.0.11" date="2026-12-25" type="stable">
       <description>
         <p>Migrate shortcuts dialog to Adw.ShortcutsDialog, add Snap prime exclusions for gnome-core26 core libraries, and expand Flatpak source skip list.</p>
