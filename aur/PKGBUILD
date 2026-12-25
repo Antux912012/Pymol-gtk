@@ -1,6 +1,6 @@
 # Maintainer: Antonio De Gaetano <antux912012@users.noreply.github.com>
 pkgname=pymol-gtk
-pkgver=0.0.11
+pkgver=0.0.12
 pkgrel=1
 pkgdesc="Unofficial community GTK4/Libadwaita port of Open-Source PyMOL for GNOME (zero Qt/KDE)"
 arch=('x86_64')
