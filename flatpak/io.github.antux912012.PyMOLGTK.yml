@@ -107,4 +107,11 @@ modules:
           - build
           - repo
           - flatpak_app
+          - flatpak-build
+          - flatpak-repo
+          - parts
+          - stage
+          - prime
           - .flatpak-builder
+          - '*.snap'
+          - '*.flatpak'

@@ -11,7 +11,7 @@
 name: pymol-gtk
 title: PyMOL-GTK
 base: core26
-version: "0.0.10"
+version: "0.0.11"
 summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
 description: |
   PyMOL-GTK is an unofficial, experimental GNU/Linux GTK4 and Libadwaita port
@@ -129,3 +129,19 @@ parts:
       install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE"
       install -Dm644 LICENSE.packaging "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE.packaging"
       install -Dm644 NOTICE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/NOTICE"
+    prime:
+      - -usr/lib/*/libglib-2.0*
+      - -usr/lib/*/libgobject-2.0*
+      - -usr/lib/*/libgio-2.0*
+      - -usr/lib/*/libgmodule-2.0*
+      - -usr/lib/*/libgtk-4*
+      - -usr/lib/*/libadwaita-1*
+      - -usr/lib/*/libcairo*
+      - -usr/lib/*/libpango*
+      - -usr/lib/*/libgdk_pixbuf*
+      - -usr/lib/*/libwayland*
+      - -usr/share/doc
+      - -usr/share/man
+      - -etc/X11
+      - -etc/apt
+      - -etc/dpkg

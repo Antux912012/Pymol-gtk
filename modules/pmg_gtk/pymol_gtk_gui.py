@@ -1415,9 +1415,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         show_command_reference(self, self.cmd, _insert, self._run_cmd)
 
     def show_shortcuts(self):
-        win = Gtk.ShortcutsWindow(transient_for=self)
-        sec = Gtk.ShortcutsSection(section_name="shortcuts", max_height=10)
-        grp = Gtk.ShortcutsGroup(title="Workspace & CLI")
+        dialog = Adw.ShortcutsDialog()
+        sec = Adw.ShortcutsSection(title="Workspace & CLI")
         for accel, title in [
             ("<Control>o", "Open Structure or Session"),
             ("<Control><Shift>f", "Fetch PDB Structure"),
@@ -1426,10 +1425,9 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             ("F8", "Toggle Utility Inspector Drawer"),
             ("F9", "Toggle Command & Output Drawer"),
         ]:
-            grp.append(Gtk.ShortcutsShortcut(accelerator=accel, title=title))
-        sec.append(grp)
-        win.append(sec)
-        win.present()
+            sec.add(Adw.ShortcutsItem(title=title, accelerator=accel))
+        dialog.add(sec)
+        dialog.present(self)
 
     def show_about(self):
         about = Adw.AboutDialog(
