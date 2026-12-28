@@ -59,6 +59,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.1.0" date="2026-12-28" type="stable">
+      <description>
+        <p>UI/UX refinement and anti-slop polish release: flattens the empty-state welcome view, makes the Guided Tour and Island Command Bar opt-in without overriding user visibility, fixes Settings ColumnView entry clipping and adds row unbind cleanup, wraps Builder and Wizard controls for narrow sidebars, adds an empty state and deferred popover-safe refresh to Objects &amp; Layers, re-clamps expanded Island Command Bar bounds, prevents bottom command drawer clipping, fixes bidirectional sidebar toggle bindings and live selection-count telemetry, pads Volume transfer nodes and caches histogram reads, updates Command Reference empty search state, migrates deprecated dim-label CSS to dimmed, and removes dead duplicate render popover code.</p>
+      </description>
+    </release>
     <release version="0.0.14" date="2026-12-28" type="stable">
       <description>
         <p>Multi-agent scientific, security, GTK4/Libadwaita UI, and PyMOL menu parity release: fixes builder nucleic acid/fragment/geometry bugs, measurements/MTZ/assembly/bcif/AlphaFold fetches, DNA/RNA sequence strip mapping, Prepare Structure metal preservation, MCP server hardening, opaque zero-bleed empty state, autohidden single-tab bar, collapsed default command drawer, filtered internal _pk* selections, Mouse/Script action signatures, viridis/cividis palettes, recursive wizard submenus, menubar type normalization, and WebM/ray movie export.</p>

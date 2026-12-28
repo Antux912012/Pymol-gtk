@@ -13,7 +13,7 @@ gi.require_version("Gio", "2.0")
 gi.require_version("GLib", "2.0")
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 import pymol
 import pymol.gui
@@ -157,8 +157,6 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         if self.prefs_mgr.data.get("mcp_enabled", False):
             self.mcp_server.start()
         self.recovery_mgr.start()
-        if not self.prefs_mgr.data.get("tour_completed", False):
-            self._start_first_run_tour()
 
         self.connect("close-request", self._on_close_request)
         self._feedback_timer = GLib.timeout_add(300, self._update_feedback)
@@ -178,7 +176,6 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             if os.path.isdir(local_icons):
                 icon_theme.add_search_path(local_icons)
         Gtk.Window.set_default_icon_name(APP_ID)
-        self.set_icon_name(APP_ID)
 
     def _build_ui(self):
         self.toast_overlay = Adw.ToastOverlay()
@@ -276,7 +273,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.layers_split.set_min_sidebar_width(280)
         self.layers_split.set_max_sidebar_width(340)
         self.btn_layers_toggle.bind_property(
-            "active", self.layers_split, "show-sidebar", 0
+            "active",
+            self.layers_split,
+            "show-sidebar",
+            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE,
         )
         self.btn_layers_toggle.connect(
             "toggled",
@@ -291,7 +291,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.split_view.set_min_sidebar_width(240)
         self.split_view.set_max_sidebar_width(300)
         self.btn_drawer_toggle.bind_property(
-            "active", self.split_view, "show-sidebar", 0
+            "active",
+            self.split_view,
+            "show-sidebar",
+            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE,
         )
         # Responsive breakpoint: collapse sidebars to overlays on narrow/small screens
         bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 980sp"))
@@ -358,7 +361,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.paned = Gtk.Paned(orientation=Gtk.Orientation.VERTICAL)
         self.paned.set_vexpand(True)
         self.paned.set_shrink_start_child(False)
-        self.paned.set_shrink_end_child(True)
+        self.paned.set_shrink_end_child(False)
         self.paned.set_resize_start_child(True)
         self.paned.set_resize_end_child(False)
         workspace_box.append(self.paned)
@@ -397,7 +400,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.cmd_drawer = self._build_command_drawer()
         self.cmd_drawer.set_visible(False)
         self.paned.set_end_child(self.cmd_drawer)
-        self.paned.set_position(480)
+        self.paned.set_position(440)
 
     def _build_utility_sidebar(self) -> Gtk.Widget:
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -421,39 +424,38 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         return box
 
     def _build_empty_status(self) -> Gtk.Widget:
-        """Opaque GNOME HIG welcome card overlaid on the empty viewport."""
+        """Flat Libadwaita HIG empty state overlaid on the viewport."""
         backdrop = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         backdrop.add_css_class("empty-overlay-backdrop")
         backdrop.set_hexpand(True)
         backdrop.set_vexpand(True)
 
-        clamp = Adw.Clamp(maximum_size=520)
+        clamp = Adw.Clamp(maximum_size=480)
         clamp.set_halign(Gtk.Align.CENTER)
         clamp.set_valign(Gtk.Align.CENTER)
         clamp.set_vexpand(True)
 
-        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        card.add_css_class("empty-overlay-card")
-        card.set_margin_start(16)
-        card.set_margin_end(16)
-        card.set_margin_top(16)
-        card.set_margin_bottom(16)
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        card.set_margin_start(20)
+        card.set_margin_end(20)
+        card.set_margin_top(20)
+        card.set_margin_bottom(20)
 
         hero_icon = Gtk.Image.new_from_icon_name("applications-science-symbolic")
         hero_icon.set_pixel_size(56)
-        hero_icon.add_css_class("dim-label")
+        hero_icon.add_css_class("dimmed")
         card.append(hero_icon)
 
-        hero_title = Gtk.Label(label="PyMOL-GTK Studio")
+        hero_title = Gtk.Label(label="PyMOL-GTK")
         hero_title.add_css_class("title-1")
         card.append(hero_title)
 
         hero_desc = Gtk.Label(
-            label="Native GTK4 / Libadwaita molecular workbench.\nOpen a local structure or fetch directly from RCSB PDB or AlphaFold.",
+            label="Open a local structure or fetch from RCSB PDB or AlphaFold.",
             justify=Gtk.Justification.CENTER,
             wrap=True,
         )
-        hero_desc.add_css_class("dim-label")
+        hero_desc.add_css_class("dimmed")
         card.append(hero_desc)
 
         btn_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
@@ -483,10 +485,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             row.connect("activated", lambda _r: cb())
             quick_list.append(row)
 
-        _add_row("Fetch AlphaFold…", "Download predicted models by UniProt accession", "network-server-symbolic", lambda: show_alphafold_dialog(self))
-        _add_row("Load Demo (1UBQ)", "Fetch Ubiquitin over HTTPS and render cartoon", "media-playback-start-symbolic", lambda: self._run_cmd("fetch 1ubq, async=0; as cartoon; util.cbc"))
-        _add_row("PDB &amp; Python Studio", "Live .pdb editor &amp; Python script editor with autocompletion", "text-x-generic-symbolic", lambda: show_pdb_python_editor(self))
-        _add_row("Guided Tour &amp; Reference (F1)", "Interactive walkthrough and command signatures", "help-browser-symbolic", self.show_command_reference)
+        _add_row("Fetch AlphaFold…", "By UniProt accession", "network-server-symbolic", lambda: show_alphafold_dialog(self))
+        _add_row("Load Demo (1UBQ)", "Ubiquitin cartoon preset", "media-playback-start-symbolic", lambda: self._run_cmd("fetch 1ubq, async=0; as cartoon; util.cbc"))
+        _add_row("PDB &amp; Python Studio", "Structure &amp; script editor", "text-x-generic-symbolic", lambda: show_pdb_python_editor(self))
+        _add_row("Command Reference (F1)", "Browse commands and signatures", "help-browser-symbolic", self.show_command_reference)
         card.append(quick_list)
 
         clamp.set_child(card)
@@ -499,7 +501,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         box.set_margin_end(8)
         box.set_margin_top(6)
         box.set_margin_bottom(8)
-        box.set_size_request(-1, 130)
+        box.set_size_request(-1, 160)
 
         # Quick Action Toolbar (wrapping cleanly on small screens; 1-to-1 External GUI parity)
         qa_bar = Adw.WrapBox(child_spacing=6, line_spacing=4)
@@ -575,7 +577,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
-        scrolled.set_min_content_height(70)
+        scrolled.set_min_content_height(48)
         self.log_view = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
         self.log_view.add_css_class("pymol-log")
         self.log_buf = self.log_view.get_buffer()
@@ -596,8 +598,8 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         cli_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         prompt_lbl = Gtk.Label(label="PyMOL>")
         prompt_lbl.add_css_class("pymol-cli")
-        prompt_lbl.add_css_class("dim-label")
-        self.cli_entry = Gtk.Entry(hexpand=True, placeholder_text="Enter PyMOL command (Ctrl+K for Command Palette, Tab to complete)…")
+        prompt_lbl.add_css_class("dimmed")
+        self.cli_entry = Gtk.Entry(hexpand=True, placeholder_text="Enter PyMOL command (Tab to complete)…")
         self.cli_entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "system-search-symbolic")
         self.cli_entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY, "Open Command Palette (Ctrl+K)")
         self.cli_entry.connect("icon-press", lambda *_a: self.show_command_palette())
@@ -679,93 +681,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         except Exception as exc:
             self.show_toast(f"Get View error: {exc}")
 
-    def _build_render_popover(self) -> Gtk.Popover:
-        pop = Gtk.Popover()
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        box.set_margin_start(12)
-        box.set_margin_end(12)
-        box.set_margin_top(12)
-        box.set_margin_bottom(12)
-        box.set_size_request(300, -1)
-
-        title = Gtk.Label(label="Render & Ray Studio", xalign=0)
-        title.add_css_class("heading")
-        box.append(title)
-
-        grid = Gtk.Grid(column_spacing=10, row_spacing=8)
-        self.spin_w = Gtk.SpinButton.new_with_range(160, 8192, 10)
-        self.spin_w.set_value(1280)
-        self.spin_w.add_css_class("numeric")
-        self.spin_h = Gtk.SpinButton.new_with_range(120, 8192, 10)
-        self.spin_h.set_value(800)
-        self.spin_h.add_css_class("numeric")
-        self.spin_dpi = Gtk.SpinButton.new_with_range(72, 1200, 10)
-        self.spin_dpi.set_value(300)
-        self.spin_dpi.add_css_class("numeric")
-        self.sw_opaque = Gtk.Switch(active=False, halign=Gtk.Align.END)
-
-        grid.attach(Gtk.Label(label="Width (px)", xalign=0), 0, 0, 1, 1)
-        grid.attach(self.spin_w, 1, 0, 1, 1)
-        grid.attach(Gtk.Label(label="Height (px)", xalign=0), 0, 1, 1, 1)
-        grid.attach(self.spin_h, 1, 1, 1, 1)
-        grid.attach(Gtk.Label(label="DPI", xalign=0), 0, 2, 1, 1)
-        grid.attach(self.spin_dpi, 1, 2, 1, 1)
-        grid.attach(Gtk.Label(label="Transparent BG", xalign=0), 0, 3, 1, 1)
-        grid.attach(self.sw_opaque, 1, 3, 1, 1)
-        box.append(grid)
-
-        def _sync_viewport(_btn=None):
-            try:
-                vw, vh = self.cmd.get_viewport()
-                self.spin_w.set_value(vw)
-                self.spin_h.set_value(vh)
-                self.spin_dpi.set_value(float(self.cmd.get("image_dots_per_inch") or 300))
-            except Exception:
-                pass
-
-        btn_row1 = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        btn_vp = Gtk.Button(label="Current Size")
-        btn_vp.connect("clicked", _sync_viewport)
-        btn_draw = Gtk.Button(label="Draw (fast)")
-        btn_draw.connect(
-            "clicked",
-            lambda _b: (
-                self.cmd.set("opaque_background", 0 if self.sw_opaque.get_active() else 1),
-                self._run_cmd(f"draw {int(self.spin_w.get_value())}, {int(self.spin_h.get_value())}"),
-            ),
-        )
-        btn_ray_only = Gtk.Button(label="Ray")
-        btn_ray_only.connect(
-            "clicked",
-            lambda _b: (
-                self.cmd.set("opaque_background", 0 if self.sw_opaque.get_active() else 1),
-                self._run_cmd(f"ray {int(self.spin_w.get_value())}, {int(self.spin_h.get_value())}, async=1"),
-            ),
-        )
-        for b in (btn_vp, btn_draw, btn_ray_only):
-            btn_row1.append(b)
-        box.append(btn_row1)
-
-        actions = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        btn_copy = Gtk.Button(label="Copy")
-        btn_copy.connect("clicked", lambda _b: (pop.popdown(), self._copy_image()))
-        btn_ray = Gtk.Button(label="Ray & Save…")
-        btn_ray.add_css_class("suggested-action")
-        btn_ray.set_hexpand(True)
-        btn_ray.connect("clicked", lambda _b: (pop.popdown(), self.file_save_png()))
-        actions.append(btn_copy)
-        actions.append(btn_ray)
-        box.append(actions)
-
-        pop.connect("show", lambda _p: _sync_viewport())
-        pop.set_child(box)
-        return pop
-
     def _build_primary_menu(self) -> Gio.Menu:
         menu = Gio.Menu()
         sec1 = Gio.Menu()
         sec1.append("New Session", "win.new_session")
-        sec1.append("Reinitialize", "win.reinitialize")
         menu.append_section(None, sec1)
 
         sec_studio = Gio.Menu()
@@ -783,7 +702,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         sec2.append("Preferences…", "win.preferences")
         sec2.append("Guided Tour…", "win.guided_tour")
         sec2.append("Command Palette…", "win.command_palette")
-        sec2.append("Commands Manual…", "win.command_reference")
+        sec2.append("Command Reference…", "win.command_reference")
         sec2.append("Keyboard Shortcuts", "win.shortcuts")
         sec2.append("About PyMOL-GTK", "win.about")
         menu.append_section(None, sec2)
@@ -1036,19 +955,18 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self._last_obj_names = list(objs)
             n_objs = len(objs)
             n_atoms = self.cmd.count_atoms("all") if n_objs > 0 else 0
-            telemetry = (n_atoms, n_objs)
+            n_sel = self.cmd.count_atoms("sele") if "sele" in self.cmd.get_names("selections") else 0
+            telemetry = (n_atoms, n_objs, n_sel)
             if telemetry != self._last_telemetry:
                 self._last_telemetry = telemetry
                 has_objs = n_objs > 0
                 self.empty_status.set_visible(not has_objs)
-                if getattr(self, "island_bar", None) is not None:
-                    self.island_bar.set_visible(has_objs)
+                if not has_objs and getattr(self, "island_bar", None) is not None:
+                    self.island_bar.set_visible(False)
                 obj_word = "object" if n_objs == 1 else "objects"
                 subtitle = f"{n_atoms:,} atoms · {n_objs} {obj_word}"
-                if "sele" in self.cmd.get_names("selections"):
-                    n_sel = self.cmd.count_atoms("sele")
-                    if n_sel > 0:
-                        subtitle += f" · {n_sel:,} selected"
+                if n_sel > 0:
+                    subtitle += f" · {n_sel:,} selected"
                 self.window_title.set_subtitle(subtitle)
                 if getattr(self, "layers_panel", None) is not None:
                     self.layers_panel.refresh()
@@ -1521,7 +1439,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         bar.append(btn_refresh)
 
         self._cmp_rmsd_label = Gtk.Label(label="Grid Sync Active")
-        self._cmp_rmsd_label.add_css_class("dim-label")
+        self._cmp_rmsd_label.add_css_class("dimmed")
         self._cmp_rmsd_label.set_hexpand(True)
         self._cmp_rmsd_label.set_xalign(1.0)
         bar.append(self._cmp_rmsd_label)
@@ -1646,7 +1564,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         try:
             self.viewport.pymol.stop()
         except Exception as exc:
-            print(f"Plugin initialization warning: {exc}")
+            print(f"PyMOL stop warning: {exc}")
         self.close()
 
     def _on_close_save_done(self, dialog, result):
@@ -1713,7 +1631,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         try:
             self.viewport.pymol.stop()
         except Exception as exc:
-            print(f"Plugin initialization warning: {exc}")
+            print(f"PyMOL stop warning: {exc}")
         return False
 
 

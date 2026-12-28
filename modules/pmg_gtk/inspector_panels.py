@@ -20,7 +20,7 @@ class WizardPanel(Gtk.Box):
         self.status_banner.set_revealed(True)
         self.append(self.status_banner)
 
-        quick_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        quick_row = Adw.WrapBox(child_spacing=4, line_spacing=4)
         for label, wiz in (("Mutagenesis", "mutagenesis"), ("Measurement", "measurement"), ("Pair Fit", "pair_fit")):
             b = Gtk.Button(label=label)
             b.add_css_class("flat")
@@ -82,7 +82,7 @@ class WizardPanel(Gtk.Box):
                 continue
             kind, text, action = item[0], str(item[1]), item[2]
             if kind == 1:  # Header / label
-                lbl = Gtk.Label(label=text, xalign=0)
+                lbl = Gtk.Label(label=text, xalign=0, wrap=True)
                 lbl.add_css_class("heading")
                 self.controls_box.append(lbl)
             elif kind == 2:  # Action button
@@ -133,7 +133,7 @@ class WizardPanel(Gtk.Box):
             if ekind == 2:
                 lbl = Gtk.Label(label=label, xalign=0)
                 lbl.add_css_class("caption-heading")
-                lbl.add_css_class("dim-label")
+                lbl.add_css_class("dimmed")
                 lbl.set_margin_top(4)
                 lbl.set_margin_start(6)
                 box.append(lbl)

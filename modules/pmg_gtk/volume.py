@@ -46,6 +46,8 @@ class VolumePanel(Gtk.Box):
 
         self.points = list(_PRESETS["Default"])
         self._active_idx = 1
+        self._hist_target = None
+        self._hist_cache = []
 
         # Preset selector
         preset_names = list(_PRESETS.keys())
@@ -105,14 +107,24 @@ class VolumePanel(Gtk.Box):
             vols = self.cmd.get_names_of_type("object:volume")
             target = vols[0] if vols else ""
         if not target:
+            self._hist_target = None
+            self._hist_cache = []
             return []
+        if target == self._hist_target and self._hist_cache:
+            return self._hist_cache
         try:
             data = self.cmd.get_volume_histogram(target)
-            return list(data) if data else []
+            self._hist_target = target
+            self._hist_cache = list(data) if data else []
+            return self._hist_cache
         except Exception:
             return []
 
     def _on_draw(self, _area, cr, width, height):
+        pad = 10.0
+        plot_w = max(1.0, width - 2.0 * pad)
+        plot_h = max(1.0, height - 2.0 * pad)
+
         cr.set_source_rgb(0.11, 0.13, 0.16)
         cr.rectangle(0, 0, width, height)
         cr.fill()
@@ -121,10 +133,10 @@ class VolumePanel(Gtk.Box):
         cr.set_source_rgba(1, 1, 1, 0.1)
         cr.set_line_width(1.0)
         for frac in (0.25, 0.5, 0.75):
-            cr.move_to(0, height * frac)
-            cr.line_to(width, height * frac)
-            cr.move_to(width * frac, 0)
-            cr.line_to(width * frac, height)
+            cr.move_to(pad, pad + plot_h * frac)
+            cr.line_to(pad + plot_w, pad + plot_h * frac)
+            cr.move_to(pad + plot_w * frac, pad)
+            cr.line_to(pad + plot_w * frac, pad + plot_h)
         cr.stroke()
 
         # Density histogram overlay (if a volume object is loaded)
@@ -132,18 +144,18 @@ class VolumePanel(Gtk.Box):
         if hist and len(hist) > 4:
             mx = max(hist[4:]) or 1.0
             bins = hist[4:]
-            bw = width / max(1, len(bins))
+            bw = plot_w / max(1, len(bins))
             cr.set_source_rgba(0.7, 0.75, 0.8, 0.22)
             for i, val in enumerate(bins):
-                bh = (val / mx) * height * 0.85
-                cr.rectangle(i * bw, height - bh, max(1.0, bw - 0.5), bh)
+                bh = (val / mx) * plot_h * 0.85
+                cr.rectangle(pad + i * bw, pad + plot_h - bh, max(1.0, bw - 0.5), bh)
             cr.fill()
 
         # Transfer curve
         cr.set_source_rgba(0.53, 0.75, 0.82, 0.9)
         cr.set_line_width(2.0)
         for i, (x, _r, _g, _b, a) in enumerate(self.points):
-            px, py = x * width, (1.0 - a) * height
+            px, py = pad + x * plot_w, pad + (1.0 - a) * plot_h
             if i == 0:
                 cr.move_to(px, py)
             else:
@@ -152,7 +164,7 @@ class VolumePanel(Gtk.Box):
 
         # Nodes
         for i, (x, r, g, b, a) in enumerate(self.points):
-            px, py = x * width, (1.0 - a) * height
+            px, py = pad + x * plot_w, pad + (1.0 - a) * plot_h
             cr.arc(px, py, 6.0 if i == self._active_idx else 4.5, 0, 6.283185)
             cr.set_source_rgb(r, g, b)
             cr.fill_preserve()
@@ -161,10 +173,11 @@ class VolumePanel(Gtk.Box):
             cr.stroke()
 
     def _on_pressed(self, _gesture, _n_press, x, y):
-        w = max(1, self.drawing_area.get_width())
-        h = max(1, self.drawing_area.get_height())
-        nx = max(0.0, min(1.0, x / w))
-        na = max(0.0, min(1.0, 1.0 - y / h))
+        pad = 10.0
+        plot_w = max(1.0, self.drawing_area.get_width() - 2.0 * pad)
+        plot_h = max(1.0, self.drawing_area.get_height() - 2.0 * pad)
+        nx = max(0.0, min(1.0, (x - pad) / plot_w))
+        na = max(0.0, min(1.0, 1.0 - (y - pad) / plot_h))
         best = min(range(len(self.points)), key=lambda i: abs(self.points[i][0] - nx))
         _, r, g, b, _ = self.points[best]
         updated = (nx, r, g, b, na)
@@ -183,9 +196,10 @@ class VolumePanel(Gtk.Box):
                 c = d.choose_rgba_finish(res)
             except Exception:
                 return
-            x, _r, _g, _b, old_a = self.points[self._active_idx]
-            self.points[self._active_idx] = (x, c.red, c.green, c.blue, old_a)
-            self.drawing_area.queue_draw()
+            if 0 <= self._active_idx < len(self.points):
+                x, _r, _g, _b, _old_a = self.points[self._active_idx]
+                self.points[self._active_idx] = (x, c.red, c.green, c.blue, c.alpha)
+                self.drawing_area.queue_draw()
 
         dlg.choose_rgba(self.get_root(), rgba, None, _done)
 

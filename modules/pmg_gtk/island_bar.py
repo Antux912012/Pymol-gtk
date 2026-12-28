@@ -5,7 +5,7 @@ import gi
 
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gdk, Gtk
+from gi.repository import Gdk, GLib, Gtk
 
 from .pymolish_studio_features import build_presets_popover
 from .science_tools import build_science_tools_popover
@@ -158,6 +158,7 @@ class IslandCommandBar(Gtk.Box):
         self._btn_collapse.set_icon_name(
             "pan-end-symbolic" if self._collapsed else "pan-start-symbolic"
         )
+        GLib.idle_add(lambda: (self._reclamp_current(), False)[1])
 
     def _on_activate(self, entry):
         text = entry.get_text().strip()

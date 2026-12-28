@@ -46,7 +46,7 @@ class BuilderPanel(Gtk.Box):
             h_row.append(b)
         self.append(h_row)
 
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        footer = Adw.WrapBox(child_spacing=4, line_spacing=4)
         btn_sculpt = Gtk.ToggleButton(label="Sculpt", tooltip_text="Toggle interactive molecular sculpting")
         btn_sculpt.add_css_class("suggested-action")
         btn_sculpt.set_hexpand(True)
@@ -91,9 +91,10 @@ class BuilderPanel(Gtk.Box):
 
     def _make_flow_grid(self, items, on_click, cols=4):
         scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         flow = Gtk.FlowBox(
             valign=Gtk.Align.START,
-            min_children_per_line=cols,
+            min_children_per_line=min(3, cols),
             max_children_per_line=cols,
             homogeneous=True,
             selection_mode=Gtk.SelectionMode.NONE,
@@ -138,7 +139,7 @@ class BuilderPanel(Gtk.Box):
 
         box.append(self._make_flow_grid(elements, _attach, cols=4))
 
-        chem_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        chem_row = Adw.WrapBox(child_spacing=4, line_spacing=4)
         for lbl, val in [("1x", 1), ("2x", 2), ("3x", 3), ("Ar", 4)]:
             b = Gtk.Button(label=lbl, tooltip_text=f"Set bond order ({lbl})")
             b.set_hexpand(True)

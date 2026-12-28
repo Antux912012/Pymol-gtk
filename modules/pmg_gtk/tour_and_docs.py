@@ -116,6 +116,10 @@ def show_command_reference(parent, cmd, on_insert_cli, on_run_cmd):
                 first_pair = (k, fn)
         if first_pair is not None:
             _select_cmd(*first_pair)
+        else:
+            selected_name["name"] = ""
+            lbl_cmd.set_text("No matching commands")
+            lbl_doc.set_text("")
 
     listbox.connect("row-selected", lambda _lb, r: _select_cmd(*r._cmd_pair) if r and hasattr(r, "_cmd_pair") else None)
     search.connect("search-changed", _rebuild)
@@ -179,7 +183,7 @@ def build_guided_tour_card(win) -> Gtk.Widget:
     card.set_valign(Gtk.Align.START)
     card.set_margin_top(14)
     card.set_margin_end(14)
-    card.set_size_request(360, -1)
+    card.set_size_request(300, -1)
     card.set_visible(False)
 
     top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)

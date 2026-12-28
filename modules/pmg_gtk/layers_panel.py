@@ -4,7 +4,7 @@ import gi
 
 gi.require_version("Gio", "2.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gio, Gtk
+from gi.repository import Gio, GLib, Gtk, Pango
 
 
 class LayersPanel(Gtk.Box):
@@ -65,6 +65,14 @@ class LayersPanel(Gtk.Box):
             self._append_layer_row(name, is_obj=True, is_enabled=(name in enabled))
         for sel in sels:
             self._append_layer_row(sel, is_obj=False, is_enabled=True, is_selection=True)
+        if not objs and not sels:
+            empty_lbl = Gtk.Label(label="No objects loaded yet", xalign=0.5, wrap=True)
+            empty_lbl.add_css_class("dimmed")
+            empty_lbl.set_margin_top(16)
+            empty_lbl.set_margin_bottom(16)
+            empty_lbl.set_margin_start(12)
+            empty_lbl.set_margin_end(12)
+            self.listbox.append(empty_lbl)
 
     def _append_layer_row(self, name: str, is_obj: bool, is_enabled: bool, is_selection: bool = False):
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
@@ -74,7 +82,7 @@ class LayersPanel(Gtk.Box):
         row.set_margin_end(4)
 
         label_text = f"({name})" if is_selection else name
-        lbl_widget = Gtk.Label(label=label_text, xalign=0.0, ellipsize=3, width_chars=8)  # Pango.EllipsizeMode.END
+        lbl_widget = Gtk.Label(label=label_text, xalign=0.0, ellipsize=Pango.EllipsizeMode.END, width_chars=8)
         if is_obj:
             btn_name = Gtk.ToggleButton(active=is_enabled, hexpand=True)
             btn_name.set_child(lbl_widget)
@@ -170,7 +178,7 @@ class LayersPanel(Gtk.Box):
             try:
                 self.gui._call_with_opengl_context(fn)
                 self.gui.viewport.queue_draw()
-                self.refresh(force=True)
+                GLib.idle_add(lambda: (self.refresh(force=True), False)[1])
             except Exception as exc:
                 self.gui.show_toast(f"Layer action failed: {exc}")
 

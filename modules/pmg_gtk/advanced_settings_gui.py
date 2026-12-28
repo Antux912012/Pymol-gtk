@@ -7,7 +7,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gio", "2.0")
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import Adw, Gio, GObject, Gtk
+from gi.repository import Adw, Gio, GObject, Gtk, Pango
 from pymol import setting
 
 
@@ -56,11 +56,12 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
         col_name = Gtk.ColumnViewColumn(title="Setting", factory=self._make_name_factory())
         col_name.set_expand(True)
         col_val = Gtk.ColumnViewColumn(title="Value", factory=self._make_value_factory())
-        col_val.set_fixed_width(130)
+        col_val.set_fixed_width(120)
         self.column_view.append_column(col_name)
         self.column_view.append_column(col_val)
 
         scrolled = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scrolled.set_child(self.column_view)
         self.append(scrolled)
 
@@ -93,13 +94,16 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
         factory = Gtk.SignalListItemFactory()
 
         def _setup(_f, list_item):
-            lbl = Gtk.Label(xalign=0, selectable=True)
+            lbl = Gtk.Label(xalign=0, selectable=True, ellipsize=Pango.EllipsizeMode.END)
             lbl.set_margin_start(4)
+            lbl.set_margin_end(4)
             list_item.set_child(lbl)
 
         def _bind(_f, list_item):
             item = list_item.get_item()
-            list_item.get_child().set_text(item.name)
+            lbl = list_item.get_child()
+            lbl.set_text(item.name)
+            lbl.set_tooltip_text(item.name)
 
         factory.connect("setup", _setup)
         factory.connect("bind", _bind)
@@ -110,8 +114,12 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
 
         def _setup(_f, list_item):
             box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+            box.set_margin_start(2)
+            box.set_margin_end(6)
             sw = Gtk.Switch(halign=Gtk.Align.START, valign=Gtk.Align.CENTER)
             entry = Gtk.Entry(hexpand=True)
+            entry.set_width_chars(6)
+            entry.set_max_width_chars(10)
             box.append(sw)
             box.append(entry)
             box._sw = sw
@@ -119,6 +127,15 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
             box._sig_sw = 0
             box._sig_en = 0
             list_item.set_child(box)
+
+        def _unbind(_f, list_item):
+            box = list_item.get_child()
+            if box._sig_sw:
+                box._sw.disconnect(box._sig_sw)
+                box._sig_sw = 0
+            if box._sig_en:
+                box._entry.disconnect(box._sig_en)
+                box._sig_en = 0
 
         def _bind(_f, list_item):
             box = list_item.get_child()
@@ -147,6 +164,7 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
 
         factory.connect("setup", _setup)
         factory.connect("bind", _bind)
+        factory.connect("unbind", _unbind)
         return factory
 
     def _on_bool_changed(self, item: _SettingItem, active: bool):
