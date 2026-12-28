@@ -1,6 +1,10 @@
 """Quick Style, Colorblind-Safe Palettes, Binding-Site Focus, and Measurement popovers."""
 
+import logging
+
 from gi.repository import Gtk
+
+_log = logging.getLogger(__name__)
 
 OKABE_ITO_RGB = (
     ("oi_orange", [0.902, 0.624, 0.000]),
@@ -82,8 +86,8 @@ def build_style_popover(gui) -> Gtk.Popover:
     col_grid = Gtk.Grid(row_spacing=6, column_spacing=6)
     colors = [
         ("Okabe-Ito", lambda t: _apply_okabe_ito_chains(gui, t)),
-        ("Viridis B", lambda t: gui.cmd.spectrum("b", "viridis", t)),
-        ("Cividis B", lambda t: gui.cmd.spectrum("b", "cividis", t)),
+        ("Viridis B", lambda t: gui.cmd.spectrum("b", "0x440154 0x3b528b 0x21918c 0x5ec962 0xfde725", t)),
+        ("Cividis B", lambda t: gui.cmd.spectrum("b", "0x00224e 0x4b566b 0x7c7b78 0xb2a66e 0xfee838", t)),
         ("pLDDT (AF)", lambda t: _apply_alphafold_plddt(gui, t)),
         ("Element", lambda t: gui.cmd.util.cbaw(t)),
         ("Chain (cbc)", lambda t: gui.cmd.util.cbc(t)),
@@ -119,8 +123,8 @@ def _enable_modern_lighting(gui):
     gui.push_undo_checkpoint("Modernize lighting")
     try:
         gui.cmd.util.modernize_rendering(1, gui.cmd)
-    except Exception:
-        pass
+    except Exception as exc:
+        _log.warning("modernize_rendering failed: %s", exc, exc_info=True)
     gui.cmd.set("ambient_occlusion_mode", 1)
     gui.record_pml("set ambient_occlusion_mode, 1")
     gui.viewport.queue_draw()

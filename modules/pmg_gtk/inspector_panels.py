@@ -106,20 +106,58 @@ class WizardPanel(Gtk.Box):
             entries = wiz.get_menu(tag) or []
         except Exception:
             entries = []
-        for entry in entries:
-            if not isinstance(entry, (list, tuple)) or len(entry) < 3:
-                continue
-            ekind, label, cmd_str = entry[0], str(entry[1]), entry[2]
-            if ekind == 1 and cmd_str:
-                b = Gtk.Button(label=label)
-                b.add_css_class("flat")
-                b.connect("clicked", lambda _b, c=cmd_str, p=pop: (p.popdown(), self._exec_wizard_cmd(c)))
-                box.append(b)
-        pop.set_child(box)
+        self._populate_wizard_menu(box, entries, pop)
+        scrolled = Gtk.ScrolledWindow()
+        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scrolled.set_propagate_natural_height(True)
+        scrolled.set_propagate_natural_width(True)
+        scrolled.set_max_content_height(420)
+        scrolled.set_child(box)
+        pop.set_child(scrolled)
         return pop
 
+    def _populate_wizard_menu(self, box: Gtk.Box, entries, pop: Gtk.Popover):
+        for entry in entries:
+            if not isinstance(entry, (list, tuple)) or len(entry) < 1:
+                continue
+            ekind = entry[0]
+            if ekind == 0:
+                sep = Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL)
+                sep.set_margin_top(4)
+                sep.set_margin_bottom(4)
+                box.append(sep)
+                continue
+            if len(entry) < 3:
+                continue
+            label, cmd_str = str(entry[1]), entry[2]
+            if ekind == 2:
+                lbl = Gtk.Label(label=label, xalign=0)
+                lbl.add_css_class("caption-heading")
+                lbl.add_css_class("dim-label")
+                lbl.set_margin_top(4)
+                lbl.set_margin_start(6)
+                box.append(lbl)
+            elif ekind == 1:
+                if isinstance(cmd_str, list):
+                    exp = Gtk.Expander(label=label)
+                    sub_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                    sub_box.set_margin_start(12)
+                    sub_box.set_margin_top(2)
+                    sub_box.set_margin_bottom(2)
+                    self._populate_wizard_menu(sub_box, cmd_str, pop)
+                    exp.set_child(sub_box)
+                    box.append(exp)
+                elif isinstance(cmd_str, str) and cmd_str:
+                    b = Gtk.Button(label=label)
+                    b.add_css_class("flat")
+                    lbl_widget = b.get_child()
+                    if isinstance(lbl_widget, Gtk.Label):
+                        lbl_widget.set_xalign(0.0)
+                    b.connect("clicked", lambda _b, c=cmd_str, p=pop: (p.popdown(), self._exec_wizard_cmd(c)))
+                    box.append(b)
+
     def _exec_wizard_cmd(self, cmd_str: str):
-        if cmd_str:
+        if isinstance(cmd_str, str) and cmd_str:
             self.gui.cmd.do(cmd_str)
             self.gui.viewport.queue_draw()
             self.refresh(force=True)

@@ -69,8 +69,9 @@ BACKGROUNDS = {
     "White": [1.00, 1.00, 1.00],
 }
 
-# Crystallization buffer / additive residue names
-ADDITIVES_SEL = "resn NA+CL+K+MG+ZN+CA+SO4+PO4+GOL+EDO+DMS+PEG+ACT+CIT+TRS+FMT+BME"
+# Crystallization buffer / additive residue names (excludes catalytic/structural metals)
+ADDITIVES_SEL = "resn SO4+PO4+GOL+EDO+DMS+PEG+ACT+CIT+TRS+FMT+BME+NA+CL+K"
+METALS_SEL = "resn MG+ZN+CA+MN+FE+CU"
 
 
 def _run_gl(gui, fn, toast_msg: str = ""):
@@ -302,10 +303,24 @@ def show_alphafold_dialog(gui):
             status_lbl.set_text("Enter a valid UniProt accession ID (letters, digits, _, -).")
             return
         btn_fetch.set_sensitive(False)
-        status_lbl.set_text(f"Downloading AF-{acc}-F1-model_v4.pdb…")
+        status_lbl.set_text(f"Resolving AlphaFold model for {acc}…")
 
         def _worker():
+            import json
             url = f"https://alphafold.ebi.ac.uk/files/AF-{acc}-F1-model_v4.pdb"
+            try:
+                api_req = urllib.request.Request(
+                    f"https://alphafold.ebi.ac.uk/api/prediction/{acc}",
+                    headers={"User-Agent": "PyMOL-GTK"},
+                )
+                with urllib.request.urlopen(api_req, timeout=15) as api_resp:
+                    api_data = json.loads(api_resp.read(1024 * 1024).decode("utf-8"))
+                if isinstance(api_data, list) and api_data:
+                    pdb_url = api_data[0].get("pdbUrl")
+                    if isinstance(pdb_url, str) and pdb_url.startswith("https://"):
+                        url = pdb_url
+            except Exception:
+                pass
             fd, out_path = tempfile.mkstemp(prefix=f"AF-{acc}-", suffix=".pdb")
             os.close(fd)
             _MAX_AF_BYTES = 50 * 1024 * 1024
@@ -401,12 +416,15 @@ def _collect_pocket_contacts(cmd, lig_sel: str, cutoff: float = 4.0) -> list[dic
         return []
     seen = {}
     atoms = []
-    cmd.iterate(near_sel, "atoms.append((chain, resn, resi, elem))", space={"atoms": atoms})
-    for chain, resn, resi, elem in atoms:
-        key = (chain, resn, resi)
-        entry = seen.setdefault(key, {"chain": chain, "resn": resn, "resi": resi, "polar": False})
+    cmd.iterate(near_sel, "atoms.append((model, chain, resn, resi, elem, name))", space={"atoms": atoms})
+    _backbone = {"N", "CA", "C", "O", "OXT"}
+    for model, chain, resn, resi, elem, aname in atoms:
+        key = (model, chain, resn, resi)
+        entry = seen.setdefault(key, {"model": model, "chain": chain, "resn": resn, "resi": resi, "polar": False, "sidechain_polar": False})
         if elem.upper() in ("N", "O"):
             entry["polar"] = True
+            if aname.upper() not in _backbone:
+                entry["sidechain_polar"] = True
     contacts = []
     charged_pos = {"ARG", "LYS", "HIS"}
     charged_neg = {"ASP", "GLU"}
@@ -414,7 +432,7 @@ def _collect_pocket_contacts(cmd, lig_sel: str, cutoff: float = 4.0) -> list[dic
     for info in seen.values():
         rn = info["resn"].upper()
         if rn in charged_pos or rn in charged_neg:
-            kind = "salt" if info["polar"] else "hydrophobic"
+            kind = "salt" if info["sidechain_polar"] else ("polar" if info["polar"] else "hydrophobic")
         elif rn in aromatic:
             kind = "pi"
         elif info["polar"]:
@@ -422,8 +440,9 @@ def _collect_pocket_contacts(cmd, lig_sel: str, cutoff: float = 4.0) -> list[dic
         else:
             kind = "hydrophobic"
         ch = info["chain"]
+        mdl = info["model"]
         info["kind"] = kind
-        info["sel"] = f"polymer and resn {rn} and resi {info['resi']}" + (
+        info["sel"] = f"model {mdl} and polymer and resn {rn} and resi {info['resi']}" + (
             f" and chain {ch}" if ch.strip() else ""
         )
         contacts.append(info)
@@ -601,7 +620,7 @@ def show_property_table_dialog(gui):
         c.iterate(obj, "elems.append((elem, chain, resi))", space={"elems": elems})
         chains = {ch for _, ch, _ in elems if ch}
         residues = {(ch, ri) for _, ch, ri in elems}
-        mw_kda = sum(_ATOMIC_WEIGHTS.get(el.upper(), 12.0) for el, _, _ in elems) / 1000.0
+        mw_kda = sum(_ATOMIC_WEIGHTS.get(el.upper(), 0.0) for el, _, _ in elems) / 1000.0
         rows_data.append({
             "name": obj,
             "atoms": len(elems),
@@ -636,6 +655,7 @@ def show_property_table_dialog(gui):
             subtitle=f"{r['atoms']} atoms · {r['residues']} residues · {r['chains']} chains · "
                      f"{r['ligands']} lig · {r['waters']} H2O · {r['mw_kda']:.2f} kDa",
         )
+        ar.set_use_markup(False)
         btn_star = Gtk.ToggleButton(
             icon_name="starred-symbolic" if r["star"] else "non-starred-symbolic",
             active=r["star"],
@@ -698,6 +718,7 @@ def show_prepare_structure_dialog(gui):
     n_alt = c.count_atoms(f"({src_obj}) and not alt ''+A")
     n_solv = c.count_atoms(f"({src_obj}) and solvent")
     n_add = c.count_atoms(f"({src_obj}) and ({ADDITIVES_SEL})")
+    n_met = c.count_atoms(f"({src_obj}) and ({METALS_SEL})")
     n_h = c.count_atoms(f"({src_obj}) and hydro")
 
     win = Adw.Window(title="Prepare Structure", transient_for=gui, modal=True)
@@ -717,7 +738,7 @@ def show_prepare_structure_dialog(gui):
     box.set_margin_end(16)
 
     grp = Adw.PreferencesGroup(
-        title=f"Audit: {src_obj}",
+        title=GLib.markup_escape_text(f"Audit: {src_obj}"),
         description="Creates a non-destructive prepared copy with selected cleanup steps.",
     )
     sw_alt = Adw.SwitchRow(
@@ -732,11 +753,15 @@ def show_prepare_structure_dialog(gui):
         title=f"Remove buffer ions &amp; additives ({n_add} atoms)",
         active=n_add > 0,
     )
+    sw_met = Adw.SwitchRow(
+        title=f"Remove structural/catalytic metals ({n_met} atoms)",
+        active=False,
+    )
     sw_hyd = Adw.SwitchRow(
         title=f"Add missing hydrogens (currently {n_h} H)",
         active=n_h == 0,
     )
-    for row in (sw_alt, sw_solv, sw_add, sw_hyd):
+    for row in (sw_alt, sw_solv, sw_add, sw_met, sw_hyd):
         grp.add(row)
     box.append(grp)
     tv.set_content(box)
@@ -754,6 +779,8 @@ def show_prepare_structure_dialog(gui):
                 c.remove(f"({dst_obj}) and solvent")
             if sw_add.get_active():
                 c.remove(f"({dst_obj}) and ({ADDITIVES_SEL})")
+            if sw_met.get_active():
+                c.remove(f"({dst_obj}) and ({METALS_SEL})")
             if sw_hyd.get_active():
                 c.h_add(dst_obj)
             c.orient(dst_obj)

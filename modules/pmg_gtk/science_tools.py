@@ -130,7 +130,7 @@ def show_structure_metrics(gui):
         f"Objects: {', '.join(objs)}\n"
         f"Chains: {', '.join(sorted(chains)) or 'None'}\n"
         f"Total Atoms: {n_atoms:,} (Polymer: {n_poly:,}, Ligand: {n_lig:,}, Solvent: {n_solv:,})\n"
-        f"Heavy-Atom Mass Estimate: {mw / 1000.0:.2f} kDa ({mw:,.1f} Da)\n"
+        f"Estimated Mass (known elements): {mw / 1000.0:.2f} kDa ({mw:,.1f} Da)\n"
         f"Bounding Box: {dims}"
     )
     dlg = Adw.AlertDialog(heading="Structure Metrics", body=body)

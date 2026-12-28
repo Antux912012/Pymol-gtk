@@ -109,6 +109,12 @@ def show_export_r_dialog(gui):
         description="Exports geometry or coordinates with a ready-to-run R script for rgl, r3dmol, Shiny, or Imladris/Quarto.",
     )
 
+    obj_row = Adw.ComboRow(
+        title="Object",
+        model=Gtk.StringList.new(objs),
+    )
+    grp.add(obj_row)
+
     name_row = Adw.EntryRow(title="Base File Name", text=default_name)
     grp.add(name_row)
 
@@ -153,7 +159,9 @@ def show_export_r_dialog(gui):
             if not out_dir:
                 return
 
-            raw_base = name_row.get_text().strip() or default_name
+            obj_idx = obj_row.get_selected()
+            selected_obj = objs[obj_idx] if 0 <= obj_idx < len(objs) else default_name
+            raw_base = name_row.get_text().strip() or selected_obj
             base = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_base).strip("._") or "molecule"
             mode = mode_row.get_selected()  # 0=rgl, 1=r3dmol, 2=both
             rep_styles = ("cartoon", "sticks", "spheres", "surface")
@@ -167,7 +175,9 @@ def show_export_r_dialog(gui):
                 if mode in (0, 2):
                     mesh_name = f"{base}.stl"
                     mesh_path = os.path.join(out_dir, mesh_name)
-                    gui._call_with_opengl_context(lambda: gui.cmd.save(mesh_path))
+                    gui._call_with_opengl_context(
+                        lambda: gui.cmd.save(mesh_path, selection=selected_obj)
+                    )
                     rgl_name = f"{base}_rgl.R"
                     rgl_path = os.path.join(out_dir, rgl_name)
                     with open(rgl_path, "w", encoding="utf-8") as fh:
@@ -179,7 +189,7 @@ def show_export_r_dialog(gui):
                     pdb_name = f"{base}.pdb"
                     pdb_path = os.path.join(out_dir, pdb_name)
                     gui._call_with_opengl_context(
-                        lambda: gui.cmd.save(pdb_path, selection=default_name)
+                        lambda: gui.cmd.save(pdb_path, selection=selected_obj)
                     )
                     r3d_name = f"{base}_r3dmol.R"
                     r3d_path = os.path.join(out_dir, r3d_name)

@@ -149,7 +149,7 @@ def load_traj_dialog(parent, filename):
     dlg, box, btn_ok = _make_dialog("Load Trajectory", width=440)
     btn_ok.set_label("Load")
 
-    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    grp = Adw.PreferencesGroup(title=GLib.markup_escape_text(os.path.basename(filename)))
     combo_obj = Adw.ComboRow(title="Target Object", model=Gtk.StringList.new(names))
     combo_obj.set_selected(len(names) - 1)
     spin_start = Adw.SpinRow.new_with_range(1, 1000000, 1)
@@ -172,13 +172,19 @@ def load_traj_dialog(parent, filename):
         start = int(spin_start.get_value())
         stop = int(spin_stop.get_value())
         interval = int(spin_interval.get_value())
+        if stop != -1 and stop < start:
+            _show_error(parent, "Invalid Frame Range", "Stop frame must be -1 (all) or greater than or equal to Start frame.")
+            return
         defer = sw_defer.get_active()
         dlg.close()
-        if defer:
-            parent.cmd.set("defer_builds_mode", 3)
-        parent.cmd.load_traj(filename, obj, 1, start=start, stop=stop, interval=interval)
-        parent._refresh_header_telemetry(force=True)
-        parent.viewport.queue_draw()
+        try:
+            if defer:
+                parent.cmd.set("defer_builds_mode", 3)
+            parent.cmd.load_traj(filename, obj, 1, start=start, stop=stop, interval=interval)
+            parent._refresh_header_telemetry(force=True)
+            parent.viewport.queue_draw()
+        except Exception as exc:
+            _show_error(parent, "Trajectory Error", exc)
 
     btn_ok.connect("clicked", _run)
     dlg.present(parent)
@@ -189,7 +195,7 @@ def load_mtz_dialog(parent, filename):
     dlg, box, btn_ok = _make_dialog("Load MTZ Reflections", width=440)
     btn_ok.set_label("Load")
 
-    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    grp = Adw.PreferencesGroup(title=GLib.markup_escape_text(os.path.basename(filename)))
     entry_prefix = Adw.EntryRow(title="Object Name Prefix")
     entry_prefix.set_text(os.path.splitext(os.path.basename(filename))[0])
     entry_f = Adw.EntryRow(title="Amplitude Column (F)")
@@ -209,9 +215,18 @@ def load_mtz_dialog(parent, filename):
         ph_col = entry_ph.get_text().strip()
         res_hi = float(spin_res.get_value())
         dlg.close()
-        parent.cmd.load_mtz(filename, prefix, f_col, ph_col, res_hi=res_hi)
-        parent._refresh_header_telemetry()
-        parent.viewport.queue_draw()
+        try:
+            parent.cmd.load_mtz(filename, prefix, f_col, ph_col, reso_high=res_hi)
+            parent._refresh_header_telemetry()
+            parent.viewport.queue_draw()
+        except pymol.IncentiveOnlyException:
+            _show_error(
+                parent,
+                "MTZ Import Not Available",
+                "Direct MTZ reflection import requires Incentive PyMOL. Convert the MTZ file to a CCP4/MRC map (e.g., via CCP4/Phenix) and load the map instead.",
+            )
+        except Exception as exc:
+            _show_error(parent, "MTZ Load Error", exc)
 
     btn_ok.connect("clicked", _run)
     dlg.present(parent)
@@ -222,7 +237,7 @@ def load_aln_dialog(parent, filename, fmt):
     dlg, box, btn_ok = _make_dialog("Load Alignment", width=420)
     btn_ok.set_label("Load")
 
-    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    grp = Adw.PreferencesGroup(title=GLib.markup_escape_text(os.path.basename(filename)))
     entry_obj = Adw.EntryRow(title="Alignment Object Name")
     entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
     grp.add(entry_obj)
@@ -244,7 +259,7 @@ def load_mae_dialog(parent, filename):
     dlg, box, btn_ok = _make_dialog("Load Maestro File", width=420)
     btn_ok.set_label("Load")
 
-    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    grp = Adw.PreferencesGroup(title=GLib.markup_escape_text(os.path.basename(filename)))
     entry_obj = Adw.EntryRow(title="Object Name")
     entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
     sw_multiplex = Adw.SwitchRow(title="Load entries as separate objects (multiplex)", active=False)
@@ -269,7 +284,7 @@ def load_map_dialog(parent, filename, fmt="ccp4"):
     dlg, box, btn_ok = _make_dialog("Load Electron Density Map", width=440)
     btn_ok.set_label("Load")
 
-    grp = Adw.PreferencesGroup(title=os.path.basename(filename))
+    grp = Adw.PreferencesGroup(title=GLib.markup_escape_text(os.path.basename(filename)))
     entry_obj = Adw.EntryRow(title="Map Object Name")
     entry_obj.set_text(os.path.splitext(os.path.basename(filename))[0])
     sw_mesh = Adw.SwitchRow(title="Create Isomesh at 1.0 sigma", active=True)
@@ -303,7 +318,7 @@ def file_fetch_pdb(parent):
     )
     entry_code = Adw.EntryRow(title="Structure ID (e.g. 1UBQ, AF-P62987-F1)")
     entry_name = Adw.EntryRow(title="Object Name (optional)")
-    types = ["pdb", "cif", "mmtf", "2fofc", "fofc", "emd", "cid", "sid"]
+    types = ["pdb", "cif", "bcif", "2fofc", "fofc", "emd", "cid", "sid"]
     combo_type = Adw.ComboRow(title="Format", model=Gtk.StringList.new(types))
     entry_chain = Adw.EntryRow(title="Chain Filter (optional, e.g. A)")
     entry_assembly = Adw.EntryRow(title="Biological Assembly (optional, e.g. 1)")
@@ -353,17 +368,35 @@ def file_fetch_pdb(parent):
             parent.viewport.queue_draw()
             return False
 
+        def _resolve_af_cif_url(af_id: str) -> str:
+            import json
+            import urllib.request
+            parts = af_id.split("-")
+            acc = parts[1] if len(parts) >= 2 else af_id
+            api_url = f"https://alphafold.ebi.ac.uk/api/prediction/{acc}"
+            try:
+                req = urllib.request.Request(api_url, headers={"User-Agent": "PyMOL-GTK"})
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
+                if isinstance(data, list) and data:
+                    cif_url = data[0].get("cifUrl")
+                    if isinstance(cif_url, str) and cif_url.startswith("https://"):
+                        return cif_url
+            except Exception:
+                pass
+            return f"https://alphafold.ebi.ac.uk/files/{af_id}-model_v4.cif"
+
         def _worker():
             err = None
             try:
                 if code.upper().startswith("AF-"):
-                    url = f"https://alphafold.ebi.ac.uk/files/{code.upper()}-model_v4.cif"
-                    parent.cmd.load(url, name, async_=0)
+                    url = _resolve_af_cif_url(code.upper())
+                    GLib.idle_add(lambda u=url: (parent.cmd.load(u, name, async_=0), _finish_ui(None), False)[2])
+                    return
                 else:
                     code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 and chain.isalnum() else code
-                    kwargs = {"type": ftype, "async_": 0}
-                    if assembly_val > 0:
-                        kwargs["assembly"] = assembly_val
+                    eff_type = "pdb1" if assembly_val > 0 else ftype
+                    kwargs = {"type": eff_type, "async_": 0}
                     parent.cmd.fetch(code_arg, name, **kwargs)
                     if also_2fofc:
                         parent.cmd.fetch(code, f"{name}_2fofc", type="2fofc", async_=0)

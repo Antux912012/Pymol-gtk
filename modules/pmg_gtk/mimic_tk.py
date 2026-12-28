@@ -24,7 +24,7 @@ def _get_parent():
         return None
 
 
-def _run_modal_alert(heading, body, buttons, default_id=None, entry_widget=None):
+def _run_modal_alert(heading, body, buttons, default_id=None, close_response=None, entry_widget=None):
     """Run an Adw.AlertDialog synchronously using a nested GLib.MainLoop."""
     loop = GLib.MainLoop.new(None, False)
     result = {"response": None}
@@ -36,6 +36,8 @@ def _run_modal_alert(heading, body, buttons, default_id=None, entry_widget=None)
         dlg.add_response(resp_id, label)
     if default_id:
         dlg.set_default_response(default_id)
+    if close_response:
+        dlg.set_close_response(close_response)
 
     def _on_response(_d, resp):
         result["response"] = resp
@@ -79,9 +81,10 @@ def askretrycancel(title="", message="", **_kw):
 
 def askyesnocancel(title="", message="", **_kw):
     r = _run_modal_alert(
-        title, message, [("cancel", "Cancel"), ("no", "No"), ("yes", "Yes")], default_id="yes"
+        title, message, [("cancel", "Cancel"), ("no", "No"), ("yes", "Yes")],
+        default_id="yes", close_response="cancel",
     )
-    if r == "cancel" or r is None:
+    if r in ("cancel", "close", None):
         return None
     return r == "yes"
 
@@ -90,14 +93,18 @@ def _apply_filetypes(fdlg: Gtk.FileDialog, filetypes):
     if not filetypes:
         return
     filters = Gio.ListStore.new(Gtk.FileFilter)
-    for desc, patterns in filetypes:
+    for entry in filetypes:
+        if not isinstance(entry, (tuple, list)) or len(entry) != 2:
+            continue
+        desc, patterns = entry
         flt = Gtk.FileFilter()
         flt.set_name(str(desc))
         pats = patterns.split() if isinstance(patterns, str) else list(patterns)
         for pat in pats:
             flt.add_pattern(pat)
         filters.append(flt)
-    fdlg.set_filters(filters)
+    if filters.get_n_items() > 0:
+        fdlg.set_filters(filters)
 
 
 def _run_file_dialog(mode, title="Select File", initialdir=None, initialfile=None, filetypes=None, **_kw):

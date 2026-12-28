@@ -119,7 +119,12 @@ def _start_async_ray(gui, out_path: str | None):
     gui.record_pml(f"ray {w}, {h}" + (f"; png {out_path}, dpi={dpi}" if out_path else ""))
 
     start_ts = time.monotonic()
-    gui.cmd.ray(w, h, async_=1)
+    try:
+        gui.cmd.ray(w, h, async_=1)
+    except Exception as exc:
+        gui._ray_active = False
+        gui.show_toast(f"Ray trace failed: {exc}")
+        return
     gui.show_toast(f"Ray tracing {w}×{h} in background…")
 
     def _poll():
@@ -141,8 +146,11 @@ def _start_async_ray(gui, out_path: str | None):
         gui._ray_active = False
         gui.progress_bar.set_show_text(False)
         if out_path:
-            gui.cmd.png(out_path, width=0, height=0, dpi=dpi, ray=0, quiet=1)
-            gui.show_toast(f"Saved {w}×{h} @ {dpi} DPI PNG")
+            try:
+                gui.cmd.png(out_path, width=0, height=0, dpi=dpi, ray=0, quiet=1)
+                gui.show_toast(f"Saved {w}×{h} @ {dpi} DPI PNG")
+            except Exception as exc:
+                gui.show_toast(f"PNG save failed: {exc}")
         else:
             gui.viewport.queue_draw()
             gui.show_toast(f"Ray trace preview complete ({w}×{h})")

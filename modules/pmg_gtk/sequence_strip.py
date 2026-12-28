@@ -8,6 +8,9 @@ _AA3_TO_1 = {
     "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P",
     "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
     "HID": "H", "HIE": "H", "HIP": "H", "MSE": "M",
+    "SEP": "S", "TPO": "T", "PTR": "Y", "CSO": "C", "DAL": "A",
+    "DA": "A", "DC": "C", "DG": "G", "DT": "T",
+    "A": "A", "C": "C", "G": "G", "U": "U",
 }
 
 _TILE_W = 20
@@ -128,7 +131,7 @@ class SequenceStrip(Gtk.Box):
             for obj in self.gui.cmd.get_names("public_objects") or []:
                 chains = self.gui.cmd.get_chains(obj) or [""]
                 for ch in chains:
-                    pairs.append(f"{obj}:{ch or '-'}")
+                    pairs.append(f"{obj}:{ch}" if ch else obj)
         except Exception:
             pass
         cur = [self.chain_model.get_string(i) for i in range(self.chain_model.get_n_items())]
@@ -147,9 +150,12 @@ class SequenceStrip(Gtk.Box):
             self.area.set_content_width(200)
             self.area.queue_draw()
             return
-        obj, ch = item.get_string().split(":", 1)
-        ch_sel = "" if ch == "-" else ch
-        sel = f"/{obj}//{ch_sel}/* and (name CA or name C4')"
+        raw = item.get_string()
+        if ":" in raw:
+            obj, ch_sel = raw.split(":", 1)
+        else:
+            obj, ch_sel = raw, ""
+        sel = f"/{obj}//{ch_sel}/* and (name CA or name C4') and (alt ''+A)"
         sele_set = set()
         try:
             if "sele" in (self.gui.cmd.get_names("selections") or []):

@@ -58,13 +58,24 @@ def show_shortcut_menu_dialog(parent, cmd):
     def _bind_cmd(_f, li):
         entry = li.get_child()
         item = li.get_item()
+        old_sig = getattr(entry, "_sig_activate", 0)
+        if old_sig:
+            entry.disconnect(old_sig)
         entry.set_text(item.command)
-        entry.connect(
+        entry._sig_activate = entry.connect(
             "activate",
             lambda e, it=item: cmd.set_key(it.key, e.get_text()),
         )
 
+    def _unbind_cmd(_f, li):
+        entry = li.get_child()
+        old_sig = getattr(entry, "_sig_activate", 0)
+        if old_sig:
+            entry.disconnect(old_sig)
+            entry._sig_activate = 0
+
     f_cmd.connect("bind", _bind_cmd)
+    f_cmd.connect("unbind", _unbind_cmd)
     c_cmd = Gtk.ColumnViewColumn(title="PyMOL Command", factory=f_cmd)
     c_cmd.set_expand(True)
     col_view.append_column(c_cmd)

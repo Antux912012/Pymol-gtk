@@ -168,6 +168,15 @@ class PyMOLGLViewport(Gtk.Widget):
             self._idle_source_id = 0
         self._cached_texture = None
         self._dirty = True
+        if self._egl is not None:
+            for cleanup in ("close", "destroy"):
+                fn = getattr(self._egl, cleanup, None)
+                if callable(fn):
+                    try:
+                        fn()
+                    except Exception:
+                        pass
+                    break
         self._egl = None
 
     def _on_scale_changed(self, _widget, _pspec):
@@ -204,8 +213,9 @@ class PyMOLGLViewport(Gtk.Widget):
                 ):
                     self._set_idle_interval(self._IDLE_SLOW_MS)
                     return GLib.SOURCE_REMOVE
-        except Exception:
-            pass
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).debug("PyMOL idle tick error: %s", exc)
         return GLib.SOURCE_CONTINUE
 
     def _try_build_dmabuf_texture(self, px_w: int, px_h: int):
@@ -307,6 +317,8 @@ class PyMOLGLViewport(Gtk.Widget):
         return int(round(scale * x)), int(round(scale * (h - y)))
 
     def _on_button_pressed(self, gesture, _n_press, x, y):
+        if self._egl is None:
+            return
         self.grab_focus()
         btn_map = {1: 0, 2: 1, 3: 2}
         btn = btn_map.get(gesture.get_current_button())
@@ -320,6 +332,8 @@ class PyMOLGLViewport(Gtk.Widget):
         self.queue_draw()
 
     def _on_button_released(self, gesture, _n_press, x, y):
+        if self._egl is None:
+            return
         btn_map = {1: 0, 2: 1, 3: 2}
         btn = btn_map.get(gesture.get_current_button())
         if btn is None:
@@ -331,6 +345,8 @@ class PyMOLGLViewport(Gtk.Widget):
         self.queue_draw()
 
     def _on_motion(self, controller, x, y):
+        if self._egl is None:
+            return
         self._last_cursor_x, self._last_cursor_y = x, y
         state = controller.get_current_event_state()
         if not (
@@ -349,7 +365,7 @@ class PyMOLGLViewport(Gtk.Widget):
         self.queue_draw()
 
     def _on_scroll(self, controller, _dx, dy):
-        if dy == 0:
+        if self._egl is None or dy == 0:
             return False
         btn = 3 if dy < 0 else 4
         px, py = self._to_pymol_coords(self._last_cursor_x, self._last_cursor_y)

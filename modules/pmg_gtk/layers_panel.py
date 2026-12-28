@@ -42,7 +42,10 @@ class LayersPanel(Gtk.Box):
         try:
             objs = list(self.gui.cmd.get_names("public_objects") or [])
             enabled = set(self.gui.cmd.get_names("public_objects", enabled_only=1) or [])
-            sels = list(self.gui.cmd.get_names("selections") or [])
+            sels = [
+                s for s in (self.gui.cmd.get_names("selections") or [])
+                if not s.startswith("_")
+            ]
         except Exception:
             return
 
@@ -71,17 +74,23 @@ class LayersPanel(Gtk.Box):
         row.set_margin_end(4)
 
         label_text = f"({name})" if is_selection else name
-        btn_name = Gtk.ToggleButton(label=label_text, active=is_enabled, hexpand=True)
-        btn_name.add_css_class("flat")
+        lbl_widget = Gtk.Label(label=label_text, xalign=0.0, ellipsize=3, width_chars=8)  # Pango.EllipsizeMode.END
         if is_obj:
+            btn_name = Gtk.ToggleButton(active=is_enabled, hexpand=True)
+            btn_name.set_child(lbl_widget)
             btn_name.set_tooltip_text(f"Toggle visibility of {name}")
             btn_name.connect("toggled", self._on_toggle_obj, name)
         elif is_selection:
+            btn_name = Gtk.Button(hexpand=True)
+            btn_name.set_child(lbl_widget)
             btn_name.set_tooltip_text(f"Zoom to selection {name}")
-            btn_name.connect("toggled", lambda _b, s=name: self.gui._run_cmd(f"zoom {s}, animate=0.4"))
+            btn_name.connect("clicked", lambda _b, s=name: self.gui._call_with_opengl_context(lambda: self.gui.cmd.zoom(f"({s})", animate=0.4)))
         else:
+            btn_name = Gtk.Button(hexpand=True)
+            btn_name.set_child(lbl_widget)
             btn_name.set_tooltip_text("Zoom all objects")
-            btn_name.connect("toggled", lambda _b: self.gui._run_cmd("zoom all, animate=0.4"))
+            btn_name.connect("clicked", lambda _b: self.gui._run_cmd("zoom all, animate=0.4"))
+        btn_name.add_css_class("flat")
         row.append(btn_name)
 
         ashlc = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=1)
@@ -106,55 +115,68 @@ class LayersPanel(Gtk.Box):
         self.listbox.append(row)
 
     def _on_toggle_obj(self, btn, name: str):
+        c = self.gui.cmd
         if btn.get_active():
-            self.gui._run_cmd(f"enable {name}")
+            self.gui._call_with_opengl_context(lambda: c.enable(name))
         else:
-            self.gui._run_cmd(f"disable {name}")
+            self.gui._call_with_opengl_context(lambda: c.disable(name))
+        self.gui.viewport.queue_draw()
 
     def _install_row_actions(self, grp: Gio.SimpleActionGroup, name: str):
-        cmds = {
-            "zoom": f"zoom ({name}), animate=0.4",
-            "center": f"center ({name}), animate=0.4",
-            "orient": f"orient ({name}), animate=0.4",
-            "duplicate": f"copy {name}_copy, ({name})",
-            "rm_waters": f"remove solvent and ({name})",
-            "h_add": f"h_add ({name})",
-            "preset_lig": f"preset.ligand_sites_trans_hq('{name}')",
-            "delete": f"delete {name}",
-            "s_cartoon": f"show cartoon, ({name})",
-            "s_sticks": f"show sticks, ({name})",
-            "s_spheres": f"show spheres, ({name})",
-            "s_surface": f"show surface, ({name})",
-            "s_lines": f"show lines, ({name})",
-            "s_ribbon": f"show ribbon, ({name})",
-            "s_mesh": f"show mesh, ({name})",
-            "s_dots": f"show dots, ({name})",
-            "h_all": f"hide everything, ({name})",
-            "h_cartoon": f"hide cartoon, ({name})",
-            "h_sticks": f"hide sticks, ({name})",
-            "h_spheres": f"hide spheres, ({name})",
-            "h_surface": f"hide surface, ({name})",
-            "h_lines": f"hide lines, ({name})",
-            "h_waters": f"hide everything, solvent and ({name})",
-            "l_res": f'label ({name}) and name CA, "%s%s" % (resn, resi)',
-            "l_chain": f"label ({name}) and name CA, chain",
-            "l_atom": f"label ({name}), name",
-            "l_b": f'label ({name}) and name CA, "%.1f" % b',
-            "l_clear": f'label ({name}), ""',
-            "c_chain": f"util.cbc('{name}')",
-            "c_elem": f"util.cbaw('{name}')",
-            "c_viridis": f"spectrum b, viridis, ({name})",
-            "c_cividis": f"spectrum b, cividis, ({name})",
-            "c_red": f"color red, ({name})",
-            "c_green": f"color green, ({name})",
-            "c_blue": f"color marine, ({name})",
-            "c_cyan": f"color cyan, ({name})",
-            "c_yellow": f"color yellow, ({name})",
-            "c_white": f"color white, ({name})",
+        c = self.gui.cmd
+        sel = f"({name})"
+        actions = {
+            "zoom": lambda: c.zoom(sel, animate=0.4),
+            "center": lambda: c.center(sel, animate=0.4),
+            "orient": lambda: c.orient(sel, animate=0.4),
+            "duplicate": lambda: c.copy(f"{name}_copy", sel),
+            "rm_waters": lambda: c.remove(f"solvent and {sel}"),
+            "h_add": lambda: c.h_add(sel),
+            "preset_lig": lambda: c.preset.ligand_sites_trans_hq(name),
+            "delete": lambda: c.delete(name),
+            "s_cartoon": lambda: c.show("cartoon", sel),
+            "s_sticks": lambda: c.show("sticks", sel),
+            "s_spheres": lambda: c.show("spheres", sel),
+            "s_surface": lambda: c.show("surface", sel),
+            "s_lines": lambda: c.show("lines", sel),
+            "s_ribbon": lambda: c.show("ribbon", sel),
+            "s_mesh": lambda: c.show("mesh", sel),
+            "s_dots": lambda: c.show("dots", sel),
+            "h_all": lambda: c.hide("everything", sel),
+            "h_cartoon": lambda: c.hide("cartoon", sel),
+            "h_sticks": lambda: c.hide("sticks", sel),
+            "h_spheres": lambda: c.hide("spheres", sel),
+            "h_surface": lambda: c.hide("surface", sel),
+            "h_lines": lambda: c.hide("lines", sel),
+            "h_waters": lambda: c.hide("everything", f"solvent and {sel}"),
+            "l_res": lambda: c.label(f"{sel} and name CA", '"%s%s" % (resn, resi)'),
+            "l_chain": lambda: c.label(f"{sel} and name CA", "chain"),
+            "l_atom": lambda: c.label(sel, "name"),
+            "l_b": lambda: c.label(f"{sel} and name CA", '"%.1f" % b'),
+            "l_clear": lambda: c.label(sel, '""'),
+            "c_chain": lambda: c.util.cbc(name),
+            "c_elem": lambda: c.util.cbaw(name),
+            "c_viridis": lambda: c.spectrum("b", "viridis", sel),
+            "c_cividis": lambda: c.spectrum("b", "cividis", sel),
+            "c_red": lambda: c.color("red", sel),
+            "c_green": lambda: c.color("green", sel),
+            "c_blue": lambda: c.color("marine", sel),
+            "c_cyan": lambda: c.color("cyan", sel),
+            "c_yellow": lambda: c.color("yellow", sel),
+            "c_white": lambda: c.color("white", sel),
         }
-        for act_name, cmd_str in cmds.items():
+
+        def _exec_action(fn):
+            try:
+                self.gui._call_with_opengl_context(fn)
+                self.gui.viewport.queue_draw()
+                self.refresh(force=True)
+            except Exception as exc:
+                self.gui.show_toast(f"Layer action failed: {exc}")
+
+        for act_name, fn in actions.items():
             act = Gio.SimpleAction.new(act_name, None)
-            act.connect("activate", lambda *_a, c=cmd_str: (self.gui._run_cmd(c), self.refresh(force=True)))
+            act.connect("activate", lambda *_a, f=fn: _exec_action(f))
             grp.add_action(act)
 
     def _build_action_menu(self, name: str, is_obj: bool) -> Gio.Menu:

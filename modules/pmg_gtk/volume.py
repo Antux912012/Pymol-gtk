@@ -166,10 +166,11 @@ class VolumePanel(Gtk.Box):
         nx = max(0.0, min(1.0, x / w))
         na = max(0.0, min(1.0, 1.0 - y / h))
         best = min(range(len(self.points)), key=lambda i: abs(self.points[i][0] - nx))
-        self._active_idx = best
         _, r, g, b, _ = self.points[best]
-        self.points[best] = (nx, r, g, b, na)
+        updated = (nx, r, g, b, na)
+        self.points[best] = updated
         self.points.sort(key=lambda p: p[0])
+        self._active_idx = self.points.index(updated)
         self.drawing_area.queue_draw()
 
     def _pick_color(self, _btn):

@@ -53,8 +53,8 @@ class IslandCommandBar(Gtk.Box):
         self._body = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
         self.entry = Gtk.Entry()
-        self.entry.set_placeholder_text("Island PyMOL> command…")
-        self.entry.set_width_chars(18)
+        self.entry.set_placeholder_text("Run command…")
+        self.entry.set_width_chars(16)
         self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "go-next-symbolic")
         self.entry.connect("activate", self._on_activate)
         self.entry.connect("icon-press", lambda *_a: self._on_activate(self.entry))
@@ -98,10 +98,21 @@ class IslandCommandBar(Gtk.Box):
         self.connect("notify::parent", self._on_parent_changed)
 
     def _on_parent_changed(self, *_a):
+        old_parent = getattr(self, "_watched_parent", None)
+        if old_parent is not None:
+            for sid in getattr(self, "_parent_sig_ids", ()):
+                try:
+                    old_parent.disconnect(sid)
+                except Exception:
+                    pass
+        self._parent_sig_ids = ()
         parent = self.get_parent()
+        self._watched_parent = parent
         if parent is not None:
-            parent.connect("notify::width", lambda *_args: self._reclamp_current())
-            parent.connect("notify::height", lambda *_args: self._reclamp_current())
+            self._parent_sig_ids = (
+                parent.connect("notify::width", lambda *_args: self._reclamp_current()),
+                parent.connect("notify::height", lambda *_args: self._reclamp_current()),
+            )
 
     def _reclamp_current(self):
         nx, ny = self._clamp_pos(self._pos_x, self._pos_y)

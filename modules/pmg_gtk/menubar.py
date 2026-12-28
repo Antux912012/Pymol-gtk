@@ -12,6 +12,37 @@ from gi.repository import Gio, GLib
 from pymol import setting
 
 
+def _strip_mnemonic(label: str) -> str:
+    """Remove Tk/Qt '&' mnemonic markers while preserving literal '&&'."""
+    if not isinstance(label, str) or "&" not in label:
+        return label
+    return label.replace("&&", "\x00").replace("&", "").replace("\x00", "&")
+
+
+def _values_equal(a, b) -> bool:
+    """Compare setting values with numeric normalization (e.g. 1 == 1.0)."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if a == b:
+        return True
+    try:
+        return float(a) == float(b)
+    except (TypeError, ValueError):
+        return False
+
+
+def _parse_setting_value(sval: str):
+    """Parse a radio action string parameter into int, float, or str."""
+    try:
+        return int(sval)
+    except (TypeError, ValueError):
+        pass
+    try:
+        return float(sval)
+    except (TypeError, ValueError):
+        return sval
+
+
 class PyMOLMenuController:
     """Builds Gio.Menu hierarchies from get_menudata() and syncs PyMOL settings."""
 
@@ -23,6 +54,9 @@ class PyMOLMenuController:
         self._action_idx = 0
         self._setting_callbacks = defaultdict(list)
         self._radio_groups = {}
+        self._radio_actions = {}
+        self._radio_targets = defaultdict(list)
+        self._radio_raw = {}
         self._syncing = False
 
     def build_menubar_model(self, menudata) -> Gio.Menu:
@@ -35,7 +69,7 @@ class PyMOLMenuController:
             submenu = Gio.Menu()
             self.menudict[label] = submenu
             self._populate_menu(submenu, data)
-            root.append_submenu(label, submenu)
+            root.append_submenu(_strip_mnemonic(label), submenu)
         self.refresh_recent_menu()
         return root
 
@@ -62,7 +96,7 @@ class PyMOLMenuController:
                 _flush_section()
                 sub = Gio.Menu()
                 self._populate_menu(sub, item[2])
-                target_menu.append_submenu(item[1].replace("&", ""), sub)
+                target_menu.append_submenu(_strip_mnemonic(item[1]), sub)
             elif kind == "open_recent_menu":
                 _flush_section()
                 self.open_recent_menu = Gio.Menu()
@@ -78,7 +112,7 @@ class PyMOLMenuController:
                 else:
                     act.connect("activate", lambda _a, _p, fn=command: fn())
                 self.win.add_action(act)
-                current_section.append(label, f"win.{act_name}")
+                current_section.append(_strip_mnemonic(label), f"win.{act_name}")
                 has_items = True
             elif kind == "check":
                 label, setting_name = item[1], item[2]
@@ -87,7 +121,7 @@ class PyMOLMenuController:
                 idx = setting._get_index(setting_name)
                 try:
                     _, vals = self.cmd.get_setting_tuple(idx)
-                    initial = bool(vals[0] == val_on)
+                    initial = _values_equal(vals[0], val_on)
                 except Exception:
                     initial = False
 
@@ -107,45 +141,62 @@ class PyMOLMenuController:
                 act.connect("activate", _on_toggle)
                 self.win.add_action(act)
                 self._setting_callbacks[idx].append(
-                    lambda v, a=act, on_v=val_on: a.set_state(GLib.Variant.new_boolean(v == on_v))
+                    lambda v, a=act, on_v=val_on: a.set_state(
+                        GLib.Variant.new_boolean(_values_equal(v, on_v))
+                    )
                 )
-                current_section.append(label, f"win.{act_name}")
+                current_section.append(_strip_mnemonic(label), f"win.{act_name}")
                 has_items = True
             elif kind == "radio":
                 label, setting_name, value = item[1:4]
                 idx = setting._get_index(setting_name)
+                val_str = str(value)
                 if setting_name not in self._radio_groups:
                     try:
                         _, vals = self.cmd.get_setting_tuple(idx)
-                        cur_val = str(vals[0])
+                        cur_raw = vals[0]
+                        cur_val = str(cur_raw)
                     except Exception:
-                        cur_val = str(value)
+                        cur_raw = None
+                        cur_val = val_str
+                    self._radio_raw[setting_name] = cur_raw
                     act_name = self._next_name("rad")
                     act = Gio.SimpleAction.new_stateful(
                         act_name, GLib.VariantType.new("s"), GLib.Variant.new_string(cur_val)
                     )
 
-                    def _on_radio(action, param, sname=setting_name, val_type=type(value)):
+                    def _on_radio(action, param, sname=setting_name):
                         if self._syncing or param is None:
                             return
                         sval = param.get_string()
                         action.set_state(GLib.Variant.new_string(sval))
-                        try:
-                            typed = val_type(sval)
-                        except Exception:
-                            typed = sval
-                        self.cmd.set(sname, typed, log=1, quiet=0)
+                        self.cmd.set(sname, _parse_setting_value(sval), log=1, quiet=0)
                         self.win.viewport.queue_draw()
 
                     act.connect("activate", _on_radio)
                     self.win.add_action(act)
                     self._radio_groups[setting_name] = f"win.{act_name}"
-                    self._setting_callbacks[idx].append(
-                        lambda v, a=act: a.set_state(GLib.Variant.new_string(str(v)))
-                    )
+                    self._radio_actions[setting_name] = act
 
-                detailed = f"{self._radio_groups[setting_name]}::{value}"
-                current_section.append(label, detailed)
+                    def _sync_radio(v, a=act, sname=setting_name):
+                        sv = str(v)
+                        for target in self._radio_targets.get(sname, ()):
+                            if _values_equal(v, target):
+                                sv = target
+                                break
+                        a.set_state(GLib.Variant.new_string(sv))
+
+                    self._setting_callbacks[idx].append(_sync_radio)
+
+                self._radio_targets[setting_name].append(val_str)
+                cur_raw = self._radio_raw.get(setting_name)
+                if cur_raw is not None and _values_equal(cur_raw, value):
+                    act = self._radio_actions[setting_name]
+                    if act.get_state().get_string() != val_str:
+                        act.set_state(GLib.Variant.new_string(val_str))
+
+                detailed = f"{self._radio_groups[setting_name]}::{val_str}"
+                current_section.append(_strip_mnemonic(label), detailed)
                 has_items = True
 
         _flush_section()
@@ -155,6 +206,9 @@ class PyMOLMenuController:
         if self.open_recent_menu is None:
             return
         self.open_recent_menu.remove_all()
+        for old_name in getattr(self, "_recent_action_names", ()):
+            self.win.remove_action(old_name)
+        self._recent_action_names = []
         try:
             recents = list(self.win.recent_filenames)[:12]
         except Exception:
@@ -168,6 +222,7 @@ class PyMOLMenuController:
             act = Gio.SimpleAction.new(act_name, None)
             act.connect("activate", lambda _a, _p, f=fname: self.win.load_dialog(f))
             self.win.add_action(act)
+            self._recent_action_names.append(act_name)
             self.open_recent_menu.append(display, f"win.{act_name}")
 
     def sync_setting_updates(self):

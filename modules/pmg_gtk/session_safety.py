@@ -85,10 +85,27 @@ class CrashRecoveryManager:
         self.lock_path = os.path.join(self.state_dir, "session.lock")
         self._timer_id = 0
 
+    def _is_lock_stale(self) -> bool:
+        try:
+            with open(self.lock_path, "r", encoding="utf-8") as fh:
+                pid_str = fh.read().strip()
+            pid = int(pid_str)
+            if pid <= 0 or pid == os.getpid():
+                return True
+            os.kill(pid, 0)
+            return False
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            return False
+        except (OSError, ValueError):
+            return True
+
     def start(self):
         """Check for orphaned recovery session, then write active lock and start timer."""
         if os.path.exists(self.lock_path) and os.path.exists(self.autosave_path):
-            self._prompt_recovery()
+            if self._is_lock_stale():
+                self._prompt_recovery()
         self._write_lock()
         self._timer_id = GLib.timeout_add_seconds(self.interval_sec, self._on_tick)
 

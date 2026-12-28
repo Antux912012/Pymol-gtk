@@ -263,14 +263,26 @@ def show_pdb_python_editor(gui):
             gui.show_toast("PDB buffer is empty")
             return
         obj = pdb_cache["obj"] or "edited_pdb"
+        tmp_obj = "__pymol_gtk_pdb_edit_tmp__"
+
         def _gl():
+            gui.cmd.delete(tmp_obj)
+            gui.cmd.read_pdbstr(text, tmp_obj)
+            n = gui.cmd.count_atoms(tmp_obj)
+            if n <= 0:
+                gui.cmd.delete(tmp_obj)
+                raise ValueError("Edited PDB text produced 0 atoms; original object preserved.")
             gui.cmd.delete(obj)
-            gui.cmd.read_pdbstr(text, obj)
+            gui.cmd.set_name(tmp_obj, obj)
             gui.cmd.show("cartoon", f"({obj}) and polymer")
             gui.cmd.orient(obj)
-        gui._call_with_opengl_context(_gl)
-        gui.viewport.queue_draw()
-        gui.show_toast(f"Applied PDB edits to {obj}")
+
+        try:
+            gui._call_with_opengl_context(_gl)
+            gui.viewport.queue_draw()
+            gui.show_toast(f"Applied PDB edits to {obj}")
+        except Exception as exc:
+            gui.show_toast(f"PDB apply failed: {exc}")
 
     def _save_pdb(*_args):
         dlg = Gtk.FileDialog(title="Save PDB File", initial_name=f"{pdb_cache['obj']}.pdb")
@@ -278,6 +290,9 @@ def show_pdb_python_editor(gui):
             try:
                 f = d.save_finish(res)
                 path = f.get_path()
+                if not path:
+                    gui.show_toast("Save failed: non-local file path is not supported")
+                    return
                 start, end = pdb_buf.get_bounds()
                 text = pdb_buf.get_text(start, end, True)
                 with open(path, "w", encoding="utf-8") as fh:
@@ -371,10 +386,15 @@ def show_pdb_python_editor(gui):
         def _done(d, res):
             try:
                 f = d.open_finish(res)
-                with open(f.get_path(), "r", encoding="utf-8", errors="replace") as fh:
+                path = f.get_path()
+                if not path:
+                    gui.show_toast("Open failed: non-local file path is not supported")
+                    return
+                with open(path, "r", encoding="utf-8", errors="replace") as fh:
                     py_buf.set_text(fh.read())
-            except (GLib.Error, OSError):
-                pass
+            except (GLib.Error, OSError) as exc:
+                if not isinstance(exc, GLib.Error):
+                    gui.show_toast(f"Open failed: {exc}")
         dlg.open(win, None, _done)
 
     def _save_py(*_args):
@@ -382,12 +402,17 @@ def show_pdb_python_editor(gui):
         def _done(d, res):
             try:
                 f = d.save_finish(res)
+                path = f.get_path()
+                if not path:
+                    gui.show_toast("Save failed: non-local file path is not supported")
+                    return
                 start, end = py_buf.get_bounds()
-                with open(f.get_path(), "w", encoding="utf-8") as fh:
+                with open(path, "w", encoding="utf-8") as fh:
                     fh.write(py_buf.get_text(start, end, True))
-                gui.show_toast(f"Saved {os.path.basename(f.get_path())}")
-            except (GLib.Error, OSError):
-                pass
+                gui.show_toast(f"Saved {os.path.basename(path)}")
+            except (GLib.Error, OSError) as exc:
+                if not isinstance(exc, GLib.Error):
+                    gui.show_toast(f"Save failed: {exc}")
         dlg.save(win, None, _done)
 
     btn_run_py.connect("clicked", _run_py)

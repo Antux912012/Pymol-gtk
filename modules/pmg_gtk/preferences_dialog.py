@@ -235,6 +235,10 @@ def show_preferences_dialog(gui):
         if not accel or not cmd_str:
             gui.show_toast("Enter both a shortcut key and a PyMOL command")
             return
+        ok, _key, _mods = Gtk.accelerator_parse(accel)
+        if not ok:
+            gui.show_toast(f"Invalid shortcut accelerator: {raw_accel}")
+            return
         gui.prefs_mgr.data.setdefault("custom_shortcuts", []).append(
             {"accel": accel, "command": cmd_str, "label": entry_lbl.get_text().strip()}
         )
@@ -285,7 +289,7 @@ def show_preferences_dialog(gui):
 
     row_cfg = Adw.ActionRow(
         title="Copy MCP Client Config",
-        subtitle="Includes per-session Bearer token (--token) for authenticated stdio bridge",
+        subtitle="Passes per-session Bearer token via PYMOL_MCP_TOKEN env var for stdio bridge",
     )
     btn_copy_cfg = Gtk.Button(label="Copy JSON")
 
@@ -298,12 +302,12 @@ def show_preferences_dialog(gui):
                         "args": [
                             "-m",
                             "pmg_gtk.mcp_server",
-                            "--stdio",
                             "--url",
                             gui.mcp_server.endpoint_url,
-                            "--token",
-                            gui.mcp_server.token,
                         ],
+                        "env": {
+                            "PYMOL_MCP_TOKEN": gui.mcp_server.token,
+                        },
                     }
                 }
             },

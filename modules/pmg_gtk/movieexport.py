@@ -34,8 +34,8 @@ def show_movie_export_dialog(parent, cmd, fmt="mp4"):
     box.set_margin_top(16)
     box.set_margin_bottom(18)
 
-    grp = Adw.PreferencesGroup(title="Movie Render &amp; Encoder Settings")
-    formats = ["mp4", "mpg", "mov", "gif"]
+    grp = Adw.PreferencesGroup(title="Movie Render & Encoder Settings")
+    formats = ["mp4", "mpg", "mov", "gif", "webm"]
     combo_fmt = Adw.ComboRow(title="Format", model=Gtk.StringList.new(formats))
     if fmt in formats:
         combo_fmt.set_selected(formats.index(fmt))
@@ -91,21 +91,27 @@ def show_movie_export_dialog(parent, cmd, fmt="mp4"):
                 return
             path = gf.get_path()
             if path:
-                if sel_enc.startswith("png_frames"):
-                    prefix = os.path.splitext(path)[0] + "_"
-                    cmd.mpng(prefix, width=w, height=h)
-                else:
-                    cmd.movie.produce(
-                        path,
-                        mode=mode,
-                        encoder=sel_enc,
-                        width=w,
-                        height=h,
-                        quality=qual,
-                        modal=1,
-                    )
-                if hasattr(parent, "show_toast"):
-                    parent.show_toast(f"Exported {os.path.basename(path)}")
+                try:
+                    if sel_enc.startswith("png_frames"):
+                        prefix = os.path.splitext(path)[0] + "_"
+                        cmd.mpng(prefix, width=w, height=h)
+                        if hasattr(parent, "show_toast"):
+                            parent.show_toast(f"Movie export started… ({os.path.basename(path)})")
+                    else:
+                        cmd.movie.produce(
+                            path,
+                            mode=mode,
+                            encoder=sel_enc,
+                            width=w,
+                            height=h,
+                            quality=qual,
+                            modal=-1 if mode == "ray" else 1,
+                        )
+                        if hasattr(parent, "show_toast"):
+                            parent.show_toast(f"Movie export started… ({os.path.basename(path)})")
+                except Exception as exc:
+                    if hasattr(parent, "show_toast"):
+                        parent.show_toast(f"Movie export failed: {exc}")
 
         fdlg.save(parent, None, _done)
 

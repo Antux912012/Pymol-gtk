@@ -119,14 +119,20 @@ class BuilderPanel(Gtk.Box):
         elements = [
             ("C", "C"), ("N", "N"), ("O", "O"), ("S", "S"),
             ("P", "P"), ("F", "F"), ("Cl", "Cl"), ("Br", "Br"),
-            ("I", "I"), ("H", "H"), ("-CF3", "trifluoromethyl"), ("-OMe", "methoxy"),
+            ("I", "I"), ("H", "H"), ("-CF3", "trifluoromethane"), ("-OMe", "methanol"),
             ("Benz", "benzene"), ("Cy6", "cyclohexane"), ("Cy5", "cyclopentane"), ("Cy3", "cyclopropane"),
             ("Cy4", "cyclobutane"), ("Cy7", "cycloheptane"), ("Aro5", "cyclopentadiene"), ("Ind", "indane"),
         ]
 
+        _elem_geom = {
+            "C": (4, 4), "N": (4, 3), "O": (4, 2), "S": (4, 2), "P": (4, 3),
+            "F": (1, 1), "Cl": (1, 1), "Br": (1, 1), "I": (1, 1), "H": (1, 1),
+        }
+
         def _attach(frag):
-            if frag in ("C", "N", "O", "S", "P", "F", "Cl", "Br", "I", "H"):
-                self._run(lambda: self.cmd.replace(frag, 1, 1))
+            if frag in _elem_geom:
+                geom, val = _elem_geom[frag]
+                self._run(lambda: self.cmd.replace(frag, geom, val))
             else:
                 self._run(lambda: editor.attach_fragment("pk1", frag, 1, 0))
 
@@ -191,14 +197,16 @@ class BuilderPanel(Gtk.Box):
         box.append(opt_row)
 
         nucs = [
-            ("dA", "adenine"), ("dC", "cytosine"), ("dG", "guanine"), ("dT", "thymine"),
-            ("rA", "r_adenine"), ("rC", "r_cytosine"), ("rG", "r_guanine"), ("rU", "r_uracil"),
+            ("dA", ("atp", "DNA")), ("dC", ("ctp", "DNA")), ("dG", ("gtp", "DNA")), ("dT", ("ttp", "DNA")),
+            ("rA", ("atp", "RNA")), ("rC", ("ctp", "RNA")), ("rG", ("gtp", "RNA")), ("rU", ("utp", "RNA")),
         ]
         box.append(
             self._make_flow_grid(
                 nucs,
-                lambda base: self._run(
-                    lambda: editor.attach_nuc_acid("pk1", base, form=self._nuc_form, dbl_helix=self._nuc_dbl)
+                lambda pair: self._run(
+                    lambda: editor.attach_nuc_acid(
+                        "pk1", pair[0], pair[1], form=self._nuc_form, dbl_helix=bool(self._nuc_dbl)
+                    )
                 ),
                 cols=4,
             )

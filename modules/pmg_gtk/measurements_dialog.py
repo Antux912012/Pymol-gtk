@@ -62,17 +62,14 @@ def show_measurements_dialog(gui):
     current_rows = []
 
     def _get_measurement_names():
-        try:
-            return gui.cmd.get_names("public_objects", type="object:measurement") or []
-        except Exception:
-            out = []
-            for n in gui.cmd.get_names("public_objects") or []:
-                try:
-                    if gui.cmd.get_type(n) == "object:measurement":
-                        out.append(n)
-                except Exception:
-                    pass
-            return out
+        out = []
+        for n in gui.cmd.get_names("public_objects") or []:
+            try:
+                if gui.cmd.get_type(n) == "object:measurement":
+                    out.append(n)
+            except Exception:
+                pass
+        return out
 
     def _rebuild():
         current_rows.clear()
@@ -84,13 +81,15 @@ def show_measurements_dialog(gui):
             return
         for name in names:
             row = Adw.ActionRow(title=name)
+            row.set_use_markup(False)
             btn_tog = Gtk.Button(icon_name="view-reveal-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Toggle visibility")
             btn_tog.add_css_class("flat")
             btn_del = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER, tooltip_text="Delete measurement")
             btn_del.add_css_class("flat")
 
             def _toggle(_b, n=name):
-                gui._run_cmd(f"disable {n}" if n in (gui.cmd.get_names("enabled") or []) else f"enable {n}")
+                enabled = gui.cmd.get_names("public_objects", enabled_only=1) or []
+                gui._run_cmd(f"disable {n}" if n in enabled else f"enable {n}")
 
             def _delete(_b, n=name):
                 gui._run_cmd(f"delete {n}")
@@ -115,7 +114,7 @@ def show_measurements_dialog(gui):
                 acidic = "(resn ASP and name OD1+OD2) or (resn GLU and name OE1+OE2)"
                 basic = "(resn ARG and name NH1+NH2+NE) or (resn LYS and name NZ) or (resn HIS and name ND1+NE2)"
                 c.delete("salt_bridges")
-                c.distance("salt_bridges", acidic, basic, cutoff=max(cut, 4.0), mode=0)
+                c.distance("salt_bridges", acidic, basic, cutoff=cut, mode=0)
                 c.color("magenta", "salt_bridges")
             elif kind == "ligand":
                 if c.count_atoms("organic") == 0:

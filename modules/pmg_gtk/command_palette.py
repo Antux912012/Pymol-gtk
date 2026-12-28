@@ -92,6 +92,7 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         def _bg_fetch(fn, target_name):
             import threading
             from gi.repository import GLib
+
             def _done(err=None):
                 n = 0
                 try:
@@ -103,20 +104,24 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
                         cmd.zoom(target_name, animate=0.4)
                     except Exception:
                         pass
-                    parent_win.show_toast(f"Loaded {target_name} ({n:,} atoms)")
+                    parent.show_toast(f"Loaded {target_name} ({n:,} atoms)")
                 elif err:
-                    parent_win.show_toast(f"Fetch failed: {err}")
-                parent_win._refresh_header_telemetry(force=True)
-                parent_win.viewport.queue_draw()
+                    parent.show_toast(f"Fetch failed: {err}")
+                if hasattr(parent, "_refresh_header_telemetry"):
+                    parent._refresh_header_telemetry(force=True)
+                if hasattr(parent, "viewport"):
+                    parent.viewport.queue_draw()
                 return False
+
             def _run():
                 err = None
                 try:
-                    fn()
+                    GLib.idle_add(lambda: (fn(), False)[1])
                 except Exception as exc:
                     err = str(exc)
                 GLib.idle_add(_done, err)
-            parent_win.show_toast(f"Fetching {target_name}…")
+
+            parent.show_toast(f"Fetching {target_name}…")
             threading.Thread(target=_run, daemon=True).start()
 
         # Smart PDB / AlphaFold quick fetch
@@ -148,6 +153,7 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         for k, hint, req_args, desc in matched[:40]:
             sig_txt = f"{k}({hint})" if hint else k
             row = Adw.ActionRow(title=sig_txt, subtitle=desc or "PyMOL command")
+            row.set_use_markup(False)
             btn_ins = Gtk.Button(label="Insert", tooltip_text="Insert into PyMOL> prompt")
             btn_ins.connect("clicked", lambda _b, name=k: (dlg.close(), on_insert_cli(f"{name} ")))
             row.add_suffix(btn_ins)

@@ -171,6 +171,9 @@ class PyMOLMCPServer:
                 except Exception as exc:
                     self._send_json({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}, 400)
                     return
+                if not isinstance(req, dict):
+                    self._send_json({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request: expected JSON object"}}, 400)
+                    return
                 resp = server_ref.handle_rpc(req)
                 if resp is None:
                     self.send_response(204)
@@ -201,6 +204,8 @@ class PyMOLMCPServer:
                 self._httpd.server_close()
             except Exception:
                 pass
+            if self._thread is not None and self._thread.is_alive():
+                self._thread.join(timeout=2.0)
             self._httpd = None
             self._thread = None
 
@@ -341,6 +346,8 @@ class PyMOLMCPServer:
         return {"method": method, "mobile": mobile, "target": target, "rmsd": float(rmsd)}
 
     def _tool_screenshot(self, width: int, height: int, ray: bool) -> str:
+        width = max(16, min(int(width), 8192))
+        height = max(16, min(int(height), 8192))
         fd, tmp = tempfile.mkstemp(suffix=".png", prefix="pymol_mcp_")
         os.close(fd)
         try:

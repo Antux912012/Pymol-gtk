@@ -154,8 +154,11 @@ class PyMOLAdvancedSettingsWidget(Gtk.Box):
         self.cmd.set(item.index, 1 if active else 0, log=1, quiet=0)
 
     def _on_text_changed(self, item: _SettingItem, text: str):
-        item.value_str = text
-        self.cmd.set(item.index, text, log=1, quiet=0)
+        try:
+            self.cmd.set(item.index, text, log=1, quiet=0)
+            item.value_str = text
+        except Exception:
+            pass
 
 
 def show_advanced_settings_dialog(parent, cmd):

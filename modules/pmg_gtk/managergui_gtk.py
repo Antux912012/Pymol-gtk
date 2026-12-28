@@ -83,6 +83,7 @@ def show_plugin_manager_dialog(parent):
             sub = f"v{ver} · " if ver else ""
             sub += str(getattr(info, "filename", "") or "Built-in / Startup")
             row = Adw.ActionRow(title=str(name), subtitle=sub)
+            row.set_use_markup(False)
 
             sw_auto = Gtk.Switch(
                 active=bool(getattr(info, "autoload", False)),
@@ -99,8 +100,13 @@ def show_plugin_manager_dialog(parent):
 
             sw_auto.connect("notify::active", _on_auto)
 
+            def _on_load(_b, inf=info):
+                if inf.load() is False and hasattr(parent, "show_toast"):
+                    parent.show_toast(f"Failed to load plugin: {inf.name}")
+                _rebuild()
+
             btn_load = Gtk.Button(label="Loaded" if info.loaded else "Load", sensitive=not info.loaded)
-            btn_load.connect("clicked", lambda _b, inf=info: (inf.load(), _rebuild()))
+            btn_load.connect("clicked", _on_load)
 
             btn_info = Gtk.Button(icon_name="help-about-symbolic", tooltip_text="Plugin Info")
             btn_info.add_css_class("flat")

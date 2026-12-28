@@ -47,7 +47,7 @@ class SceneBinWidget(Gtk.Box):
         self.refresh()
 
     def _store_new(self):
-        self.cmd.scene("auto", "store")
+        self.cmd.scene("new", "store")
         self.refresh()
 
     def refresh(self):
@@ -72,6 +72,7 @@ class SceneBinWidget(Gtk.Box):
 
         for key in scenes:
             row = Adw.ActionRow(title=str(key))
+            row.set_use_markup(False)
             thumb_widget = self._make_thumbnail(key)
             if thumb_widget is not None:
                 row.add_prefix(thumb_widget)
