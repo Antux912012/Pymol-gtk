@@ -33,7 +33,7 @@ makedepends=(
 )
 provides=('pymol-gtk')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('868b388cb1d4df6a61e0d2668f4884e0fbe124421fa3f01a931ae49799fa6e52')
 
 build() {
   cd "${srcdir}/Pymol-gtk-${pkgver}"

@@ -29,6 +29,6 @@ pkgbase = pymol-gtk
 	depends = libxml2
 	provides = pymol-gtk
 	source = pymol-gtk-0.1.0.tar.gz::https://github.com/Antux912012/Pymol-gtk/archive/refs/tags/v0.1.0.tar.gz
-	sha256sums = SKIP
+	sha256sums = 868b388cb1d4df6a61e0d2668f4884e0fbe124421fa3f01a931ae49799fa6e52
 
 pkgname = pymol-gtk
