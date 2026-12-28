@@ -40,7 +40,7 @@
         {
           default = pkgs.python3Packages.buildPythonApplication {
             pname = "pymol-gtk";
-            version = "0.0.13";
+            version = "0.0.14";
             format = "pyproject";
 
             src = self;
