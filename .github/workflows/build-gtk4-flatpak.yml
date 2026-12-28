@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - gtk4
+    tags:
+      - "v*"
   schedule:
     - cron: "0 */12 * * *"
   workflow_dispatch:
@@ -24,10 +26,8 @@ jobs:
           haskell: true
           large-packages: true
 
-      - name: Checkout gtk4 branch
+      - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          ref: gtk4
 
       - name: Install flatpak, flatpak-builder, xvfb, and GNOME 51 SDK
         run: |
@@ -59,9 +59,25 @@ jobs:
         run: |
           flatpak install --user --reinstall -y ./repo io.github.antux912012.PyMOLGTK
           xvfb-run -a flatpak run --command=/usr/bin/python3 io.github.antux912012.PyMOLGTK -c "import sys; sys.path.insert(0, '/app/lib/python3.14/site-packages'); from pymol._gtk_gl import EGLCompatContext; c=EGLCompatContext(); c.resize(160,120); c.make_current(); assert len(c.read_rgba_bytes())==160*120*4; print('Flatpak EGLCompatContext OK')"
-          sha256sum io.github.antux912012.PyMOLGTK.flatpak > SHA256SUMS.txt
+
+      - name: Package FlatPark extra-data tarball
+        run: |
+          APP_FILES="$(flatpak info --user --show-location io.github.antux912012.PyMOLGTK)/files"
+          tar -czf io.github.antux912012.PyMOLGTK-flatpak-x86_64.tar.gz -C "$APP_FILES" bin lib share
+          sha256sum io.github.antux912012.PyMOLGTK.flatpak io.github.antux912012.PyMOLGTK-flatpak-x86_64.tar.gz > SHA256SUMS.txt
+
+      - name: Publish GTK4 Flatpak Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: |
+            io.github.antux912012.PyMOLGTK.flatpak
+            io.github.antux912012.PyMOLGTK-flatpak-x86_64.tar.gz
+            SHA256SUMS.txt
 
       - name: Publish GTK4 Flatpak Nightly Release
+        if: "!startsWith(github.ref, 'refs/tags/v')"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: gtk4-nightly
@@ -73,4 +89,5 @@ jobs:
             > Not affiliated with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
           files: |
             io.github.antux912012.PyMOLGTK.flatpak
+            io.github.antux912012.PyMOLGTK-flatpak-x86_64.tar.gz
             SHA256SUMS.txt
