@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Offscreen EGL OpenGL Compatibility Profile renderer for PyMOL-GTK.
-// Allows PyMOL's OpenGL 2.1 Compatibility C++ renderer to run inside GTK4
-// (Wayland, X11, and headless llvmpipe/Xvfb) via GdkMemoryTexture / DMA-BUF.
+// Offscreen EGL OpenGL Compatibility Profile renderer for SilMOriL.
+// Based on PyMOL(TM) technology. PyMOL is a trademark of Schrodinger, LLC.
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -9,6 +8,7 @@
 #include <epoxy/egl.h>
 #include <epoxy/gl.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <unistd.h>
@@ -21,6 +21,8 @@
 #endif
 
 namespace {
+
+constexpr int kMaxConsecutiveDmabufFailures = 3;
 
 EGLDisplay acquire_egl_display() {
   auto try_display = [](EGLDisplay dpy) -> EGLDisplay {
@@ -44,8 +46,6 @@ EGLDisplay acquire_egl_display() {
     return EGL_NO_DISPLAY;
   };
 
-  // 1. Prefer Mesa surfaceless platform for offscreen FBO rendering (works on
-  //    Wayland-only Flatpak without DISPLAY, X11, and headless environments).
   if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_MESA_platform_surfaceless")) {
     EGLDisplay dpy = try_display(get_platform_dpy(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY));
     if (dpy != EGL_NO_DISPLAY) {
@@ -53,12 +53,10 @@ EGLDisplay acquire_egl_display() {
     }
   }
 
-  // 2. Fallback to default EGL display (X11, Wayland with EGL_PLATFORM, etc.).
   if (EGLDisplay dpy = try_display(eglGetDisplay(EGL_DEFAULT_DISPLAY)); dpy != EGL_NO_DISPLAY) {
     return dpy;
   }
 
-  // 3. Fallback to EGL device platform (e.g. headless NVIDIA).
   if (epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_device_enumeration") &&
       epoxy_has_egl_extension(EGL_NO_DISPLAY, "EGL_EXT_platform_device")) {
     EGLDeviceEXT devices[8] = {};
@@ -76,6 +74,11 @@ EGLDisplay acquire_egl_display() {
   return EGL_NO_DISPLAY;
 }
 
+void drain_gl_errors() {
+  for (int i = 0; i < 64 && glGetError() != GL_NO_ERROR; ++i) {
+  }
+}
+
 struct EGLCompatContext {
   PyObject_HEAD
   EGLDisplay display = EGL_NO_DISPLAY;
@@ -85,55 +88,69 @@ struct EGLCompatContext {
   GLuint depth_stencil_rb = 0;
   EGLImageKHR egl_image = EGL_NO_IMAGE_KHR;
   bool dmabuf_supported = false;
+  bool fence_sync_supported = false;
+  int dmabuf_failures = 0;
+  int max_fbo_dim = 8192;
   int width = 0;
   int height = 0;
 };
 
 void destroy_fbo(EGLCompatContext *self) {
   if (self->display != EGL_NO_DISPLAY && self->context != EGL_NO_CONTEXT) {
+    EGLBoolean made_current = EGL_TRUE;
     if (eglGetCurrentContext() != self->context) {
-      eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context);
+      made_current = eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, self->context);
     }
-    if (self->egl_image != EGL_NO_IMAGE_KHR) {
-      eglDestroyImageKHR(self->display, self->egl_image);
-      self->egl_image = EGL_NO_IMAGE_KHR;
-    }
-    if (self->depth_stencil_rb) {
-      glDeleteRenderbuffers(1, &self->depth_stencil_rb);
-      self->depth_stencil_rb = 0;
-    }
-    if (self->color_tex) {
-      glDeleteTextures(1, &self->color_tex);
-      self->color_tex = 0;
-    }
-    if (self->fbo) {
-      glDeleteFramebuffers(1, &self->fbo);
-      self->fbo = 0;
+    if (made_current) {
+      if (self->egl_image != EGL_NO_IMAGE_KHR) {
+        eglDestroyImageKHR(self->display, self->egl_image);
+        self->egl_image = EGL_NO_IMAGE_KHR;
+      }
+      if (self->depth_stencil_rb) {
+        glDeleteRenderbuffers(1, &self->depth_stencil_rb);
+        self->depth_stencil_rb = 0;
+      }
+      if (self->color_tex) {
+        glDeleteTextures(1, &self->color_tex);
+        self->color_tex = 0;
+      }
+      if (self->fbo) {
+        glDeleteFramebuffers(1, &self->fbo);
+        self->fbo = 0;
+      }
     }
   }
   self->width = 0;
   self->height = 0;
 }
 
-void EGLCompatContext_dealloc(EGLCompatContext *self) {
+void destroy_context_resources(EGLCompatContext *self) {
   destroy_fbo(self);
-  if (self->display != EGL_NO_DISPLAY) {
-    eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-    if (self->context != EGL_NO_CONTEXT) {
-      eglDestroyContext(self->display, self->context);
-      self->context = EGL_NO_CONTEXT;
+  if (self->display != EGL_NO_DISPLAY && self->context != EGL_NO_CONTEXT) {
+    if (eglGetCurrentContext() == self->context) {
+      eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     }
-    eglTerminate(self->display);
-    self->display = EGL_NO_DISPLAY;
+    eglDestroyContext(self->display, self->context);
+    self->context = EGL_NO_CONTEXT;
   }
+  // Never call eglTerminate() on a potentially shared process EGLDisplay.
+  self->display = EGL_NO_DISPLAY;
+}
+
+void EGLCompatContext_dealloc(EGLCompatContext *self) {
+  destroy_context_resources(self);
   Py_TYPE(self)->tp_free(reinterpret_cast<PyObject *>(self));
+}
+
+PyObject *EGLCompatContext_destroy(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
+  destroy_context_resources(self);
+  Py_RETURN_NONE;
 }
 
 int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds) {
   (void)args;
   (void)kwds;
 
-  // Obtain an offscreen-capable EGL display (surfaceless, default, or device).
   self->display = acquire_egl_display();
   if (self->display == EGL_NO_DISPLAY) {
     PyErr_SetString(PyExc_RuntimeError, "Failed to initialize an EGL display");
@@ -146,7 +163,6 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
   }
 
   const EGLint config_attribs[] = {
-      EGL_SURFACE_TYPE, EGL_PBUFFER_BIT,
       EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
       EGL_RED_SIZE, 8,
       EGL_GREEN_SIZE, 8,
@@ -164,7 +180,6 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
     return -1;
   }
 
-  // Request OpenGL 3.3 Compatibility Profile first, fallback to default compat
   const EGLint compat_attribs[] = {
       EGL_CONTEXT_MAJOR_VERSION, 3,
       EGL_CONTEXT_MINOR_VERSION, 3,
@@ -186,10 +201,22 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
     return -1;
   }
 
+  GLint max_tex = 8192;
+  GLint max_rb = 8192;
+  GLint max_vp[2] = {8192, 8192};
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_tex);
+  glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &max_rb);
+  glGetIntegerv(GL_MAX_VIEWPORT_DIMS, max_vp);
+  int limit = std::min({max_tex, max_rb, max_vp[0], max_vp[1], 16384});
+  self->max_fbo_dim = std::max(1, limit);
+
   self->dmabuf_supported =
       epoxy_has_egl_extension(self->display, "EGL_KHR_image_base") &&
       epoxy_has_egl_extension(self->display, "EGL_KHR_gl_texture_2D_image") &&
       epoxy_has_egl_extension(self->display, "EGL_MESA_image_dma_buf_export");
+  self->fence_sync_supported =
+      epoxy_has_egl_extension(self->display, "EGL_KHR_fence_sync");
+  self->dmabuf_failures = 0;
 
   return 0;
 }
@@ -214,7 +241,7 @@ PyObject *EGLCompatContext_make_current(EGLCompatContext *self, PyObject *Py_UNU
 }
 
 PyObject *EGLCompatContext_done_current(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
-  if (eglGetCurrentContext() != EGL_NO_CONTEXT) {
+  if (self->display != EGL_NO_DISPLAY && eglGetCurrentContext() == self->context) {
     eglMakeCurrent(self->display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   }
   Py_RETURN_NONE;
@@ -229,12 +256,10 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
   if (!PyArg_ParseTuple(args, "ii", &w, &h)) {
     return nullptr;
   }
-  if (w < 1) w = 1;
-  if (h < 1) h = 1;
-  if (w > 16384) w = 16384;
-  if (h > 16384) h = 16384;
+  w = std::clamp(w, 1, self->max_fbo_dim);
+  h = std::clamp(h, 1, self->max_fbo_dim);
   if (w == self->width && h == self->height && self->fbo != 0) {
-    Py_RETURN_NONE;
+    return Py_BuildValue("(ii)", self->width, self->height);
   }
 
   if (eglGetCurrentContext() != self->context) {
@@ -255,6 +280,8 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
     glGenRenderbuffers(1, &self->depth_stencil_rb);
   }
 
+  drain_gl_errors();
+
   GLint prev_tex = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
   glBindTexture(GL_TEXTURE_2D, self->color_tex);
@@ -265,6 +292,12 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
   glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(prev_tex));
 
+  GLenum tex_err = glGetError();
+  if (tex_err != GL_NO_ERROR) {
+    PyErr_Format(PyExc_RuntimeError, "FBO color texture allocation failed: GL error 0x%x", tex_err);
+    return nullptr;
+  }
+
   glBindFramebuffer(GL_FRAMEBUFFER, self->fbo);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, self->color_tex, 0);
 
@@ -272,7 +305,6 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
   glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
   glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
                             self->depth_stencil_rb);
-
   glBindRenderbuffer(GL_RENDERBUFFER, 0);
 
   GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -287,7 +319,7 @@ PyObject *EGLCompatContext_resize(EGLCompatContext *self, PyObject *args) {
 
   self->width = w;
   self->height = h;
-  Py_RETURN_NONE;
+  return Py_BuildValue("(ii)", self->width, self->height);
 }
 
 PyObject *read_pixels_to_pybytes(EGLCompatContext *self, GLenum format) {
@@ -311,11 +343,33 @@ PyObject *read_pixels_to_pybytes(EGLCompatContext *self, GLenum format) {
   if (!bytes_obj) {
     return nullptr;
   }
+
+  GLint prev_read_fbo = 0;
+  GLint prev_align = 4;
+  GLint prev_row_len = 0;
+  glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prev_read_fbo);
+  glGetIntegerv(GL_PACK_ALIGNMENT, &prev_align);
+  glGetIntegerv(GL_PACK_ROW_LENGTH, &prev_row_len);
+
+  drain_gl_errors();
+
   glBindFramebuffer(GL_READ_FRAMEBUFFER, self->fbo);
   glReadBuffer(GL_COLOR_ATTACHMENT0);
   glPixelStorei(GL_PACK_ALIGNMENT, 4);
+  glPixelStorei(GL_PACK_ROW_LENGTH, 0);
   glReadPixels(0, 0, self->width, self->height, format, GL_UNSIGNED_BYTE,
                PyBytes_AS_STRING(bytes_obj));
+  GLenum err = glGetError();
+
+  glPixelStorei(GL_PACK_ROW_LENGTH, prev_row_len);
+  glPixelStorei(GL_PACK_ALIGNMENT, prev_align);
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(prev_read_fbo));
+
+  if (err != GL_NO_ERROR) {
+    Py_DECREF(bytes_obj);
+    PyErr_Format(PyExc_RuntimeError, "glReadPixels failed with GL error 0x%x", err);
+    return nullptr;
+  }
   return bytes_obj;
 }
 
@@ -328,8 +382,8 @@ PyObject *EGLCompatContext_read_bgra_bytes(EGLCompatContext *self, PyObject *Py_
 }
 
 PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UNUSED(ignored)) {
-  if (!self->dmabuf_supported || self->fbo == 0 || self->color_tex == 0 ||
-      self->width <= 0 || self->height <= 0) {
+  if (!self->dmabuf_supported || self->dmabuf_failures >= kMaxConsecutiveDmabufFailures ||
+      self->fbo == 0 || self->color_tex == 0 || self->width <= 0 || self->height <= 0) {
     Py_RETURN_NONE;
   }
   if (eglGetCurrentContext() != self->context) {
@@ -338,7 +392,19 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
     }
   }
 
-  glFinish();
+  if (self->fence_sync_supported) {
+    glFlush();
+    EGLSyncKHR sync = eglCreateSyncKHR(self->display, EGL_SYNC_FENCE_KHR, nullptr);
+    if (sync != EGL_NO_SYNC_KHR) {
+      eglClientWaitSyncKHR(self->display, sync, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR,
+                           500000000ULL);
+      eglDestroySyncKHR(self->display, sync);
+    } else {
+      glFinish();
+    }
+  } else {
+    glFinish();
+  }
 
   if (self->egl_image == EGL_NO_IMAGE_KHR) {
     self->egl_image = eglCreateImageKHR(
@@ -346,7 +412,7 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
         reinterpret_cast<EGLClientBuffer>(static_cast<uintptr_t>(self->color_tex)),
         nullptr);
     if (self->egl_image == EGL_NO_IMAGE_KHR) {
-      self->dmabuf_supported = false;
+      self->dmabuf_failures += 1;
       Py_RETURN_NONE;
     }
   }
@@ -357,7 +423,7 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
   if (!eglExportDMABUFImageQueryMESA(self->display, self->egl_image,
                                      &fourcc, &num_planes, &modifier) ||
       num_planes < 1 || num_planes > 4) {
-    self->dmabuf_supported = false;
+    self->dmabuf_failures += 1;
     Py_RETURN_NONE;
   }
 
@@ -368,9 +434,11 @@ PyObject *EGLCompatContext_export_dmabuf(EGLCompatContext *self, PyObject *Py_UN
     for (int i = 0; i < num_planes; ++i) {
       if (fds[i] >= 0) close(fds[i]);
     }
-    self->dmabuf_supported = false;
+    self->dmabuf_failures += 1;
     Py_RETURN_NONE;
   }
+
+  self->dmabuf_failures = 0;
 
   PyObject *py_fds = PyList_New(num_planes);
   PyObject *py_strides = PyList_New(num_planes);
@@ -425,9 +493,9 @@ PyMethodDef EGLCompatContext_methods[] = {
     {"make_current", reinterpret_cast<PyCFunction>(EGLCompatContext_make_current), METH_NOARGS,
      "Make the offscreen EGL Compatibility context and FBO current."},
     {"done_current", reinterpret_cast<PyCFunction>(EGLCompatContext_done_current), METH_NOARGS,
-     "Release the current EGL context."},
+     "Release the current EGL context if owned by this instance."},
     {"resize", reinterpret_cast<PyCFunction>(EGLCompatContext_resize), METH_VARARGS,
-     "Resize the offscreen color/depth-stencil FBO."},
+     "Resize the offscreen FBO clamped to GPU limits and return (width, height)."},
     {"read_rgba_bytes", reinterpret_cast<PyCFunction>(EGLCompatContext_read_rgba_bytes),
      METH_NOARGS, "Read back RGBA8 pixels from the offscreen FBO."},
     {"read_bgra_bytes", reinterpret_cast<PyCFunction>(EGLCompatContext_read_bgra_bytes),
@@ -436,31 +504,26 @@ PyMethodDef EGLCompatContext_methods[] = {
      METH_NOARGS, "Export the offscreen color texture as a DMA-BUF tuple or None."},
     {"get_fbo_id", reinterpret_cast<PyCFunction>(EGLCompatContext_get_fbo_id), METH_NOARGS,
      "Return the offscreen OpenGL FBO handle."},
+    {"destroy", reinterpret_cast<PyCFunction>(EGLCompatContext_destroy), METH_NOARGS,
+     "Deterministically release per-context FBO and EGLContext resources."},
     {nullptr, nullptr, 0, nullptr},
 };
 
-PyTypeObject EGLCompatContextType = {
-    PyVarObject_HEAD_INIT(nullptr, 0)
-    "pymol._gtk_gl.EGLCompatContext",
-    sizeof(EGLCompatContext),
-};
-
-PyModuleDef gtk_gl_module = {
-    PyModuleDef_HEAD_INIT,
-    "_gtk_gl",
-    "Offscreen EGL Compatibility OpenGL bridge for PyMOL-GTK",
-    -1,
-    nullptr,
-};
+PyTypeObject EGLCompatContextType{};
+PyModuleDef gtk_gl_module{};
 
 }  // namespace
 
 PyMODINIT_FUNC PyInit__gtk_gl(void) {
+  std::memset(&EGLCompatContextType, 0, sizeof(EGLCompatContextType));
+  Py_SET_REFCNT(reinterpret_cast<PyObject *>(&EGLCompatContextType), 1);
+  EGLCompatContextType.tp_name = "pymol._gtk_gl.EGLCompatContext";
+  EGLCompatContextType.tp_basicsize = sizeof(EGLCompatContext);
   EGLCompatContextType.tp_dealloc =
       reinterpret_cast<destructor>(EGLCompatContext_dealloc);
   EGLCompatContextType.tp_flags = Py_TPFLAGS_DEFAULT;
   EGLCompatContextType.tp_doc =
-      "Offscreen EGL OpenGL Compatibility Profile context";
+      "Offscreen EGL OpenGL Compatibility Profile context for SilMOriL";
   EGLCompatContextType.tp_methods = EGLCompatContext_methods;
   EGLCompatContextType.tp_init =
       reinterpret_cast<initproc>(EGLCompatContext_init);
@@ -469,6 +532,13 @@ PyMODINIT_FUNC PyInit__gtk_gl(void) {
   if (PyType_Ready(&EGLCompatContextType) < 0) {
     return nullptr;
   }
+
+  std::memset(&gtk_gl_module, 0, sizeof(gtk_gl_module));
+  Py_SET_REFCNT(reinterpret_cast<PyObject *>(&gtk_gl_module), 1);
+  gtk_gl_module.m_name = "_gtk_gl";
+  gtk_gl_module.m_doc = "Offscreen EGL Compatibility OpenGL bridge for SilMOriL";
+  gtk_gl_module.m_size = -1;
+
   PyObject *m = PyModule_Create(&gtk_gl_module);
   if (!m) {
     return nullptr;

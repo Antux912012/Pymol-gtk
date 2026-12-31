@@ -1,6 +1,6 @@
 """Bi-directional GTK4 Sequence Viewer Strip with Cairo virtualized rendering."""
 
-from gi.repository import Gio, Gtk
+from gi.repository import Gdk, Gio, Gtk
 
 _AA3_TO_1 = {
     "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
@@ -15,6 +15,7 @@ _AA3_TO_1 = {
 
 _TILE_W = 20
 _TILE_H = 28
+_RULER_H = 14
 
 
 class SequenceStrip(Gtk.Box):
@@ -25,6 +26,8 @@ class SequenceStrip(Gtk.Box):
         self.gui = gui
         self._residues = []  # list of dicts: obj, chain, resi, resn, one, ss, b, selected
         self._hover_idx = -1
+        self._cursor_idx = -1
+        self._anchor_idx = -1
         self._ctx_res = None
 
         self.set_margin_start(8)
@@ -45,7 +48,7 @@ class SequenceStrip(Gtk.Box):
         top.append(self.search_entry)
 
         self.hover_label = Gtk.Label(label="Hover a residue to inspect", xalign=1.0, hexpand=True)
-        self.hover_label.add_css_class("dim-label")
+        self.hover_label.add_css_class("dimmed")
         self.hover_label.add_css_class("numeric")
         top.append(self.hover_label)
 
@@ -56,12 +59,18 @@ class SequenceStrip(Gtk.Box):
         self.append(top)
 
         self.scrolled = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC, vscrollbar_policy=Gtk.PolicyType.NEVER)
-        self.scrolled.set_min_content_height(_TILE_H + 8)
+        self.scrolled.set_min_content_height(_RULER_H + _TILE_H + 8)
         self.area = Gtk.DrawingArea()
-        self.area.set_content_height(_TILE_H + 4)
+        self.area.set_content_height(_RULER_H + _TILE_H + 4)
+        self.area.set_focusable(True)
+        self.area.set_can_focus(True)
         self.area.set_draw_func(self._on_draw)
         self.scrolled.set_child(self.area)
         self.append(self.scrolled)
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self._on_key_pressed)
+        self.area.add_controller(key_ctrl)
 
         motion = Gtk.EventControllerMotion()
         motion.connect("motion", self._on_motion)
@@ -193,10 +202,17 @@ class SequenceStrip(Gtk.Box):
         start = max(0, int(x0 // _TILE_W) - 1)
         end = min(len(self._residues), int((x0 + vis_w) // _TILE_W) + 2)
 
+        fg = self.area.get_color()
         for i in range(start, end):
             r = self._residues[i]
             x = i * _TILE_W + 4
-            y = 2
+            y = _RULER_H + 2
+            # 14px ruler tick & label for first residue and every 10th residue
+            if i == 0 or (i + 1) % 10 == 0:
+                cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.55)
+                cr.set_font_size(9)
+                cr.move_to(x + 1, _RULER_H - 3)
+                cr.show_text(str(r["resi"]))
             if r["selected"]:
                 cr.set_source_rgba(0.90, 0.62, 0.00, 0.85)
             elif i == self._hover_idx:
@@ -210,8 +226,14 @@ class SequenceStrip(Gtk.Box):
             cr.rectangle(x, y, _TILE_W - 2, _TILE_H)
             cr.fill()
 
-            fg = self.area.get_color()
+            if i == self._cursor_idx:
+                cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.95)
+                cr.set_line_width(1.5)
+                cr.rectangle(x + 0.5, y + 0.5, _TILE_W - 3, _TILE_H - 1)
+                cr.stroke()
+
             cr.set_source_rgba(fg.red, fg.green, fg.blue, 0.95)
+            cr.set_font_size(11)
             cr.move_to(x + 5, y + 18)
             cr.show_text(r["one"])
 
@@ -241,26 +263,92 @@ class SequenceStrip(Gtk.Box):
         self._hover_idx = -1
         self.area.queue_draw()
 
+    def _announce_cursor(self, idx: int):
+        if not (0 <= idx < len(self._residues)):
+            return
+        r = self._residues[idx]
+        msg = f"{r['resn']} {r['resi']} chain {r['chain'] or '-'}"
+        self.hover_label.set_text(
+            f"{r['resn']} {r['resi']} (Chain {r['chain'] or '-'}) · SS:{r['ss'] or 'loop'} · B:{r['b']:.1f}"
+        )
+        if hasattr(self.area, "update_property"):
+            try:
+                self.area.update_property(
+                    [Gtk.AccessibleProperty.DESCRIPTION],
+                    [msg],
+                )
+            except Exception:
+                pass
+        if hasattr(self.area, "announce"):
+            try:
+                self.area.announce(msg, Gtk.AccessibleAnnouncementPriority.LOW)
+            except Exception:
+                pass
+
+    def _select_span(self, start: int, end: int, zoom: bool = False):
+        lo, hi = min(start, end), max(start, end)
+        matched = self._residues[lo : hi + 1]
+        if not matched:
+            return
+        sel = " or ".join(f"/{r['obj']}//{r['chain']}/{r['resi']}" for r in matched)
+        self.gui.cmd.select("sele", sel)
+        for i, item in enumerate(self._residues):
+            item["selected"] = lo <= i <= hi
+        if zoom:
+            self.gui.cmd.zoom(sel, 6, animate=0.4)
+        self.area.queue_draw()
+        self.gui.viewport.queue_draw()
+
+    def _on_key_pressed(self, _ctrl, keyval, _keycode, state):
+        if not self._residues:
+            return False
+        n = len(self._residues)
+        cur = self._cursor_idx if 0 <= self._cursor_idx < n else 0
+        shift = bool(state & Gdk.ModifierType.SHIFT_MASK)
+        if keyval == Gdk.KEY_Left:
+            nxt = max(0, cur - 1)
+        elif keyval == Gdk.KEY_Right:
+            nxt = min(n - 1, cur + 1)
+        elif keyval == Gdk.KEY_Home:
+            nxt = 0
+        elif keyval == Gdk.KEY_End:
+            nxt = n - 1
+        elif keyval in (Gdk.KEY_space, Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self._select_span(cur, cur, zoom=keyval != Gdk.KEY_space)
+            self._announce_cursor(cur)
+            return True
+        else:
+            return False
+        self._cursor_idx = nxt
+        if shift:
+            if self._anchor_idx < 0:
+                self._anchor_idx = cur
+            self._select_span(self._anchor_idx, nxt, zoom=False)
+        else:
+            self._anchor_idx = nxt
+        hadj = self.scrolled.get_hadjustment()
+        if hadj is not None:
+            hadj.set_value(max(0.0, nxt * _TILE_W - 80))
+        self._announce_cursor(nxt)
+        self.area.queue_draw()
+        return True
+
     def _on_left_click(self, _gesture, n_press, x, _y):
         idx = self._idx_at(x)
         if idx < 0:
             return
-        r = self._residues[idx]
-        sel = f"/{r['obj']}//{r['chain']}/{r['resi']}"
-        self.gui.cmd.select("sele", sel)
-        for i, item in enumerate(self._residues):
-            item["selected"] = (i == idx)
-        if n_press >= 2:
-            self.gui.cmd.zoom(sel, 6, animate=0.4)
-        self.area.queue_draw()
-        self.gui.viewport.queue_draw()
+        self.area.grab_focus()
+        self._cursor_idx = idx
+        self._anchor_idx = idx
+        self._select_span(idx, idx, zoom=n_press >= 2)
+        self._announce_cursor(idx)
 
     def _on_right_click(self, _gesture, _n_press, x, y):
         idx = self._idx_at(x)
         if idx < 0:
             return
         self._ctx_res = self._residues[idx]
-        rect = self.area.get_allocation()
+        rect = Gdk.Rectangle()
         rect.x = int(x)
         rect.y = int(y)
         rect.width = 1

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Interactive PyMOL-GTK Guided Tour and Dynamic Complete Command Reference."""
+"""Interactive SilMOriL Guided Tour and Dynamic Complete Command Reference."""
 
 import inspect
 
 import gi
 
 gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, Gtk
+
+from .constants import APP_NAME
 
 
 def show_command_reference(parent, cmd, on_insert_cli, on_run_cmd):
@@ -133,8 +136,8 @@ def build_guided_tour_card(win) -> Gtk.Widget:
     """Create a non-blocking floating Guided Tour card overlaid on the 3D viewport."""
     steps = [
         (
-            "1 / 6 · Welcome to PyMOL-GTK",
-            "PyMOL-GTK pairs PyMOL's native OpenGL 3D viewport with a fast GNOME/Libadwaita shell. "
+            f"1 / 6 · Welcome to {APP_NAME}",
+            f"{APP_NAME} pairs PyMOL's native OpenGL 3D viewport with a fast GNOME/Libadwaita shell. "
             "Let's load a sample peptide so you can test the interface live.",
             "Load Sample Peptide",
             "fab ACDEFGHIK, tour_pep; orient; as cartoon; util.cbc",
@@ -186,15 +189,29 @@ def build_guided_tour_card(win) -> Gtk.Widget:
     card.set_size_request(300, -1)
     card.set_visible(False)
 
+    def _close_tour(*_a):
+        card.set_visible(False)
+        prefs_mgr = getattr(win, "prefs_mgr", None)
+        if prefs_mgr is not None:
+            prefs_mgr.data["tour_completed"] = True
+            prefs_mgr.save()
+
     top = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
     lbl_title = Gtk.Label(xalign=0, hexpand=True)
     lbl_title.add_css_class("heading")
-    btn_close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Close Tour")
+    btn_close = Gtk.Button(icon_name="window-close-symbolic", tooltip_text="Close Tour (Esc)")
     btn_close.add_css_class("flat")
-    btn_close.connect("clicked", lambda _b: card.set_visible(False))
+    btn_close.connect("clicked", _close_tour)
     top.append(lbl_title)
     top.append(btn_close)
     card.append(top)
+
+    key_ctrl = Gtk.EventControllerKey()
+    key_ctrl.connect(
+        "key-pressed",
+        lambda _c, kv, _kc, _st: (_close_tour(), True)[1] if kv == Gdk.KEY_Escape else False,
+    )
+    card.add_controller(key_ctrl)
 
     lbl_body = Gtk.Label(xalign=0, wrap=True)
     lbl_body.set_max_width_chars(44)
@@ -218,7 +235,7 @@ def build_guided_tour_card(win) -> Gtk.Widget:
     btn_prev.connect("clicked", lambda _b: (idx.__setitem__("i", max(0, idx["i"] - 1)), _render_step()))
     btn_next.connect(
         "clicked",
-        lambda _b: card.set_visible(False) if idx["i"] == len(steps) - 1 else (idx.__setitem__("i", idx["i"] + 1), _render_step()),
+        lambda _b: _close_tour() if idx["i"] == len(steps) - 1 else (idx.__setitem__("i", idx["i"] + 1), _render_step()),
     )
     btn_try.connect("clicked", lambda _b: win._run_cmd(steps[idx["i"]][3]))
 

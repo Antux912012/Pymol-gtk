@@ -1,21 +1,29 @@
-PyMOL-GTK (Community GTK4/Libadwaita Port & Flatpak)
-Flatpak App ID: io.github.antux912012.PyMOLGTK
+SilMOriL (Community GTK4/Libadwaita Molecular Visualization Workbench)
+App ID: io.github.antux912012.SilMOriL
+Former ID: io.github.antux912012.PyMOLGTK
 
 NON-AFFILIATION & TRADEMARK NOTICE
 ----------------------------------
-This is an independent, unofficial community GTK4/Libadwaita port based on
-the Open-Source PyMOL source code (https://github.com/schrodinger/pymol-open-source).
-It is not affiliated with, endorsed by, or supported by Schrodinger, LLC,
-and is distinct from Schrodinger's official Incentive PyMOL products.
+SilMOriL is an independent, unofficial community application.
+Based on PyMOL™ technology.
 
+It is not affiliated with, endorsed by, or supported by Schrodinger, LLC,
+and is distinct from Schrodinger's official and Incentive PyMOL products.
 PyMOL is a trademark of Schrodinger, LLC.
 
 LICENSE BOUNDARIES
 ------------------
 1. Open-Source PyMOL Source Code:
    Copyright (C) Schrodinger, LLC (`LICENSE`).
-2. PyMOL-GTK UI (`modules/pmg_gtk/`), EGL Bridge (`src/gtk_gl/`), Flatpak & CI:
+2. SilMOriL GTK4/Libadwaita UI (`modules/pmg_gtk/`), EGL Bridge (`src/gtk_gl/`),
+   packaging, and CI:
    Copyright (c) 2026 Antonio De Gaetano (`BSD-3-Clause`, `LICENSE.packaging`).
 3. Bundled Runtime & Libraries:
-   - `org.gnome.Platform//51` (GTK4 `LGPL-2.1-or-later`, Libadwaita `LGPL-2.1-or-later`, Python 3.14 `PSF-2.0`).
-   - `numpy` (`BSD-3-Clause`), `glm` (`MIT`), `nlohmann-json` (`MIT`), `msgpack-cxx` (`BSL-1.0`), `mmtf-cpp` (`MIT`), `glew` (`BSD-3-Clause AND MIT`).
+   - `org.gnome.Platform//51` (GTK4 `LGPL-2.1-or-later`,
+     Libadwaita `LGPL-2.1-or-later`, Adwaita Icon Theme `LGPL-3.0-or-later`,
+     Python 3.14 `PSF-2.0`).
+   - `numpy` (`BSD-3-Clause`), `glm` (`MIT`), `nlohmann-json` (`MIT`),
+     `msgpack-cxx` (`BSL-1.0`), `mmtf-cpp` (`MIT`),
+     `glew` (`BSD-3-Clause AND MIT`).
+4. Third-Party Plugins:
+   User-installed PyMOL plugins remain subject to their respective licenses.

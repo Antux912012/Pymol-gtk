@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Portal-native Gtk.FileDialog and Libadwaita Adw.Dialog wrappers for PyMOL-GTK."""
+"""Portal-native Gtk.FileDialog and Libadwaita Adw.Dialog wrappers for SilMOriL."""
 
+import json
 import os
 import re
+import tempfile
 import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 
 import gi
 
@@ -13,6 +18,103 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, GLib, Gtk
 
 import pymol
+
+from .constants import APP_NAME
+
+_AF_ALLOWED_HOST = "alphafold.ebi.ac.uk"
+_MAX_AF_BYTES = 50 * 1024 * 1024
+
+
+class _AlphaFoldRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Pins all AlphaFold HTTP redirects to HTTPS on alphafold.ebi.ac.uk."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        parsed = urllib.parse.urlparse(newurl)
+        if parsed.scheme != "https" or parsed.hostname != _AF_ALLOWED_HOST:
+            raise urllib.error.URLError(
+                f"Blocked AlphaFold redirect outside {_AF_ALLOWED_HOST}: {newurl}"
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _validate_af_url(url: str) -> bool:
+    parsed = urllib.parse.urlparse(url)
+    return parsed.scheme == "https" and parsed.hostname == _AF_ALLOWED_HOST
+
+
+def download_alphafold_model(af_id_or_acc: str, fmt: str = "cif", max_bytes: int = _MAX_AF_BYTES) -> str:
+    """Safely downloads an AlphaFold DB model to a 0600 temp file and returns its path."""
+    raw = af_id_or_acc.strip().upper()
+    if raw.startswith("AF-"):
+        parts = raw.split("-")
+        acc = parts[1] if len(parts) >= 2 else raw
+        af_id = raw
+    else:
+        acc = raw
+        af_id = f"AF-{acc}-F1"
+    if not re.fullmatch(r"[A-Z0-9_-]{3,20}", acc):
+        raise ValueError("Invalid AlphaFold / UniProt accession ID.")
+    ext = "pdb" if fmt == "pdb" else "cif"
+    url_key = "pdbUrl" if ext == "pdb" else "cifUrl"
+
+    opener = urllib.request.build_opener(_AlphaFoldRedirectHandler())
+    url = f"https://{_AF_ALLOWED_HOST}/files/{af_id}-model_v4.{ext}"
+    try:
+        api_req = urllib.request.Request(
+            f"https://{_AF_ALLOWED_HOST}/api/prediction/{acc}",
+            headers={"User-Agent": APP_NAME},
+        )
+        with opener.open(api_req, timeout=15) as api_resp:
+            api_data = json.loads(api_resp.read(1024 * 1024).decode("utf-8"))
+        if isinstance(api_data, list) and api_data:
+            candidate = api_data[0].get(url_key)
+            if isinstance(candidate, str) and _validate_af_url(candidate):
+                url = candidate
+    except Exception:
+        pass
+
+    if not _validate_af_url(url):
+        raise urllib.error.URLError(f"Refused non-AlphaFold URL: {url}")
+
+    fd, out_path = tempfile.mkstemp(prefix=f"{af_id}-", suffix=f".{ext}")
+    os.close(fd)
+    try:
+        os.chmod(out_path, 0o600)
+        total = 0
+        req = urllib.request.Request(url, headers={"User-Agent": APP_NAME})
+        with opener.open(req, timeout=20) as resp, open(out_path, "wb") as dst:
+            while chunk := resp.read(65536):
+                total += len(chunk)
+                if total > max_bytes:
+                    raise OSError("Downloaded AlphaFold file exceeds 50 MiB limit")
+                dst.write(chunk)
+        return out_path
+    except BaseException:
+        if os.path.exists(out_path):
+            try:
+                os.remove(out_path)
+            except OSError:
+                pass
+        raise
+
+
+def confirm_session_trust(parent, fname: str, on_trusted):
+    """Presents an explicit Trust Gate before loading .pse/.psex session files."""
+    dlg = Adw.AlertDialog(
+        heading="Trust This Session File?",
+        body=(
+            f"'{os.path.basename(fname)}' is a PyMOL session archive.\n\n"
+            "Only open .pse or .psex session files from sources you trust. "
+            "If you do not trust this file, cancel and inspect the source data instead."
+        ),
+    )
+    dlg.add_response("cancel", "Cancel")
+    dlg.add_response("open", "Trust and Open")
+    dlg.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED)
+    dlg.set_default_response("cancel")
+    dlg.set_close_response("cancel")
+    dlg.connect("response", lambda _d, r: on_trusted() if r == "open" else None)
+    dlg.present(parent)
 
 
 def _get_cms_traj_file(fname):
@@ -81,7 +183,13 @@ def load_dialog(parent, fname, **kwargs):
     elif fmt == "mtz":
         load_mtz_dialog(parent, fname)
     elif fmt in ("pse", "psw") and not kwargs.get("partial", 0) and parent.cmd.get_names():
-        ask_partial(parent, kwargs, fname, lambda kw: _do_load(parent, fname, fmt, kw))
+        confirm_session_trust(
+            parent,
+            fname,
+            lambda: ask_partial(parent, kwargs, fname, lambda kw: _do_load(parent, fname, fmt, kw)),
+        )
+    elif fmt in ("pse", "psw"):
+        confirm_session_trust(parent, fname, lambda: _do_load(parent, fname, fmt, kwargs))
     else:
         _do_load(parent, fname, fmt, kwargs)
 
@@ -368,30 +476,28 @@ def file_fetch_pdb(parent):
             parent.viewport.queue_draw()
             return False
 
-        def _resolve_af_cif_url(af_id: str) -> str:
-            import json
-            import urllib.request
-            parts = af_id.split("-")
-            acc = parts[1] if len(parts) >= 2 else af_id
-            api_url = f"https://alphafold.ebi.ac.uk/api/prediction/{acc}"
-            try:
-                req = urllib.request.Request(api_url, headers={"User-Agent": "PyMOL-GTK"})
-                with urllib.request.urlopen(req, timeout=15) as resp:
-                    data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
-                if isinstance(data, list) and data:
-                    cif_url = data[0].get("cifUrl")
-                    if isinstance(cif_url, str) and cif_url.startswith("https://"):
-                        return cif_url
-            except Exception:
-                pass
-            return f"https://alphafold.ebi.ac.uk/files/{af_id}-model_v4.cif"
-
         def _worker():
             err = None
             try:
                 if code.upper().startswith("AF-"):
-                    url = _resolve_af_cif_url(code.upper())
-                    GLib.idle_add(lambda u=url: (parent.cmd.load(u, name, async_=0), _finish_ui(None), False)[2])
+                    tmp_path = download_alphafold_model(code.upper(), fmt="cif")
+
+                    def _load_af():
+                        try:
+                            parent.cmd.load(tmp_path, name, async_=0)
+                        except Exception as exc:
+                            _finish_ui(str(exc))
+                            return False
+                        finally:
+                            if os.path.exists(tmp_path):
+                                try:
+                                    os.remove(tmp_path)
+                                except OSError:
+                                    pass
+                        _finish_ui(None)
+                        return False
+
+                    GLib.idle_add(_load_af)
                     return
                 else:
                     code_arg = f"{code}{chain}" if chain and len(code) == 4 and len(chain) == 1 and chain.isalnum() else code

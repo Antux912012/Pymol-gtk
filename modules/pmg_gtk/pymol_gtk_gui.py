@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""PyMOL-GTK Main Application & Libadwaita HIG Workbench Shell."""
+"""SilMOriL Main Application & Libadwaita HIG Workbench Shell."""
 
 import os
 import sys
@@ -21,6 +21,14 @@ from pymol._gui import PyMOLDesktopGUI
 
 from . import file_dialogs
 from . import __version__
+from .constants import (
+    APP_ID,
+    APP_NAME,
+    APP_SLUG,
+    TAGLINE,
+    TRADEMARK_FOOTNOTE,
+    migrate_legacy_dirs,
+)
 from .advanced_settings_gui import PyMOLAdvancedSettingsWidget, show_advanced_settings_dialog
 from .builder import BuilderPanel
 from .command_palette import show_command_palette
@@ -57,7 +65,6 @@ from .TextEditor import open_text_editor
 from .tour_and_docs import build_guided_tour_card, show_command_reference
 from .volume import VolumePanel
 
-APP_ID = "io.github.antux912012.PyMOLGTK"
 _MAX_LOG_LINES = 4000
 window = None
 
@@ -113,14 +120,18 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
     """Unified Libadwaita workbench window preserving PyMOL's OpenGL Internal GUI."""
 
     def __init__(self, app):
-        Adw.ApplicationWindow.__init__(self, application=app, title="PyMOL-GTK")
+        Adw.ApplicationWindow.__init__(self, application=app, title=APP_NAME)
         self.set_default_size(1280, 800)
+        self.window = self
+
+        migrate_legacy_dirs()
 
         self.history = [""]
         self.history_cur = 0
         self._history_idx = -1
         self._main_thread = threading.current_thread()
         self._closing = False
+        self._shutdown_started = False
         self._feedback_timer = 0
         self._last_telemetry = None
         self._last_obj_names = None
@@ -133,18 +144,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.history_mgr = SessionHistoryManager(self)
         self.recovery_mgr = CrashRecoveryManager(self)
         self.prefs_mgr = PreferencesManager(self)
-        try:
-            _mcp_port = int(self.prefs_mgr.data.get("mcp_port", 8765))
-        except (ValueError, TypeError):
-            _mcp_port = 8765
-        if not (1024 <= _mcp_port <= 65535):
-            _mcp_port = 8765
-        self.mcp_server = PyMOLMCPServer(self, port=_mcp_port)
+        self.mcp_server = PyMOLMCPServer(self)
 
         self._load_css()
         self._build_ui()
         try:
-            fetch_cache = os.path.join(GLib.get_user_cache_dir(), "pymol-gtk", "fetch")
+            fetch_cache = os.path.join(GLib.get_user_cache_dir(), APP_SLUG, "fetch")
             os.makedirs(fetch_cache, exist_ok=True)
             self.cmd.set("fetch_path", fetch_cache)
         except OSError:
@@ -154,6 +159,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self._wire_pymol_hooks()
         self.prefs_mgr.apply_layout()
         self.prefs_mgr.apply_custom_shortcuts()
+        self._apply_ui_mode(self.prefs_mgr.data.get("ui_mode", "explore"), save=False)
         if self.prefs_mgr.data.get("mcp_enabled", False):
             self.mcp_server.start()
         self.recovery_mgr.start()
@@ -212,8 +218,24 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         undo_box.append(self.btn_redo)
         header.pack_start(undo_box)
 
-        self.window_title = Adw.WindowTitle(title="PyMOL-GTK", subtitle="0 atoms · 0 objects")
+        self.window_title = Adw.WindowTitle(title=APP_NAME, subtitle="0 atoms · 0 objects")
         header.set_title_widget(self.window_title)
+
+        # Workspace Mode Switcher: Explore / Analyze / Expert
+        self._mode_buttons = {}
+        mode_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        mode_box.add_css_class("linked")
+        first_mode_btn = None
+        for mode_id, mode_lbl in (("explore", "Explore"), ("analyze", "Analyze"), ("expert", "Expert")):
+            tb = Gtk.ToggleButton(label=mode_lbl, tooltip_text=f"Switch to {mode_lbl} mode")
+            if first_mode_btn is None:
+                first_mode_btn = tb
+            else:
+                tb.set_group(first_mode_btn)
+            tb.connect("toggled", self._on_mode_btn_toggled, mode_id)
+            mode_box.append(tb)
+            self._mode_buttons[mode_id] = tb
+        header.pack_start(mode_box)
 
         # End controls
         menu_btn = Gtk.MenuButton(icon_name="open-menu-symbolic", tooltip_text="Primary Menu")
@@ -446,12 +468,12 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         hero_icon.add_css_class("dimmed")
         card.append(hero_icon)
 
-        hero_title = Gtk.Label(label="PyMOL-GTK")
+        hero_title = Gtk.Label(label=APP_NAME)
         hero_title.add_css_class("title-1")
         card.append(hero_title)
 
         hero_desc = Gtk.Label(
-            label="Open a local structure or fetch from RCSB PDB or AlphaFold.",
+            label=f"{TAGLINE} Open a local structure or fetch from RCSB PDB or AlphaFold.",
             justify=Gtk.Justification.CENTER,
             wrap=True,
         )
@@ -640,7 +662,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         self.viewport.queue_draw()
 
     def _build_pml_text(self) -> str:
-        lines = ["# Reproducible PyMOL-GTK session script"]
+        lines = [f"# Reproducible {APP_NAME} session script"]
         lines.extend(self._pml_history)
         try:
             view_cmd = self.cmd.get_view(3)
@@ -704,7 +726,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         sec2.append("Command Palette…", "win.command_palette")
         sec2.append("Command Reference…", "win.command_reference")
         sec2.append("Keyboard Shortcuts", "win.shortcuts")
-        sec2.append("About PyMOL-GTK", "win.about")
+        sec2.append(f"About {APP_NAME}", "win.about")
         menu.append_section(None, sec2)
         return menu
 
@@ -976,11 +998,51 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         except Exception as exc:
             print(f"Telemetry refresh warning: {exc}")
 
+    def _on_mode_btn_toggled(self, btn, mode_id: str):
+        if btn.get_active():
+            self._apply_ui_mode(mode_id, save=True)
+
+    def _apply_ui_mode(self, mode_id: str, save: bool = True):
+        if mode_id not in ("explore", "analyze", "expert"):
+            mode_id = "explore"
+        btn = self._mode_buttons.get(mode_id)
+        if btn is not None and not btn.get_active():
+            btn.set_active(True)
+        if mode_id == "explore":
+            self.btn_layers_toggle.set_active(False)
+            self.btn_drawer_toggle.set_active(False)
+            self.btn_cmd_toggle.set_active(False)
+            self.btn_seq_toggle.set_active(False)
+        elif mode_id == "analyze":
+            self.btn_layers_toggle.set_active(True)
+            self.btn_drawer_toggle.set_active(False)
+            self.btn_cmd_toggle.set_active(False)
+            self.btn_seq_toggle.set_active(True)
+        elif mode_id == "expert":
+            self.btn_layers_toggle.set_active(True)
+            self.btn_drawer_toggle.set_active(True)
+            self.btn_cmd_toggle.set_active(True)
+            self.btn_seq_toggle.set_active(True)
+        if save:
+            self.prefs_mgr.data["ui_mode"] = mode_id
+            self.prefs_mgr.save()
+
+    def open_path(self, fname, **kwargs):
+        self.load_dialog(fname, **kwargs)
+
     def load_dialog(self, fname, **kwargs):
         if isinstance(fname, str) and fname.lower().endswith(".psex"):
-            load_psex(self, fname)
-        else:
-            file_dialogs.load_dialog(self, fname, **kwargs)
+            file_dialogs.confirm_session_trust(
+                self,
+                fname,
+                lambda: (
+                    load_psex(self, fname),
+                    self._refresh_header_telemetry(force=True),
+                    self.menu_controller.refresh_recent_menu() if self.menu_controller is not None else None,
+                ),
+            )
+            return
+        file_dialogs.load_dialog(self, fname, **kwargs)
         self._refresh_header_telemetry(force=True)
         if self.menu_controller is not None:
             self.menu_controller.refresh_recent_menu()
@@ -1255,7 +1317,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         fdlg.select_folder(self, None, _done)
 
     def confirm_quit(self):
-        dlg = Adw.AlertDialog(heading="Quit PyMOL-GTK?", body="Any unsaved session changes will be lost.")
+        dlg = Adw.AlertDialog(heading=f"Quit {APP_NAME}?", body="Any unsaved session changes will be lost.")
         dlg.add_response("cancel", "Cancel")
         dlg.add_response("quit", "Quit")
         dlg.set_response_appearance("quit", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -1382,7 +1444,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
 
     def show_about(self):
         about = Adw.AboutDialog(
-            application_name="PyMOL-GTK",
+            application_name=APP_NAME,
             application_icon=APP_ID,
             version=__version__,
             developer_name="Antonio De Gaetano (Antux912012)",
@@ -1390,21 +1452,22 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             issue_url="https://github.com/Antux912012/Pymol-gtk/issues",
             license_type=Gtk.License.CUSTOM,
             license=(
-                "Open-Source PyMOL License (LICENSE) and BSD-3-Clause (LICENSE.packaging).\n\n"
+                "LicenseRef-PyMOL-Open-Source (LICENSE) and BSD-3-Clause (LICENSE.packaging).\n\n"
                 "NON-COMMERCIAL and SCIENTIFIC USE DISCLAIMER: Provided 'AS IS' without warranty of any kind. "
                 "Not intended for clinical, medical, or diagnostic use.\n\n"
                 "PRIVACY: Zero telemetry or analytics are collected. Structure fetching contacts external "
                 "public databases (wwPDB/RCSB/PDBe/PDBj/PubChem/AlphaFold DB) over HTTPS only when initiated by the user."
             ),
             comments=(
-                "Unofficial, non-commercial community GTK4/Libadwaita port of Open-Source PyMOL.\n"
+                f"{TAGLINE}\n"
+                "Unofficial, non-commercial community GTK4/Libadwaita workbench based on Open-Source PyMOL.\n"
                 "Not affiliated with, endorsed by, or supported by Schrodinger, LLC.\n"
-                "PyMOL is a trademark of Schrodinger, LLC."
+                f"{TRADEMARK_FOOTNOTE}"
             ),
-            copyright="Open-Source PyMOL Copyright (C) Schrodinger, LLC; GTK4 Port (C) 2026 Antonio De Gaetano",
+            copyright=f"Open-Source PyMOL Copyright (C) Schrodinger, LLC; {APP_NAME} GTK4 Port (C) 2026 Antonio De Gaetano",
         )
         about.add_link("Open-Source PyMOL (Upstream)", "https://github.com/schrodinger/pymol-open-source")
-        about.add_link("PyMOL-GTK Repository", "https://github.com/Antux912012/Pymol-gtk")
+        about.add_link(f"{APP_NAME} Repository", "https://github.com/Antux912012/Pymol-gtk")
         about.add_link("Developer GitHub (@Antux912012)", "https://github.com/Antux912012")
         about.present(self)
 
@@ -1553,8 +1616,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         tab_view.close_page_finish(page, True)
         return True
 
-    def _finish_close(self):
-        self._force_close = True
+    def _shutdown_once(self):
+        if self._shutdown_started:
+            return
+        self._shutdown_started = True
         self._closing = True
         self.mcp_server.stop()
         self.recovery_mgr.stop_clean()
@@ -1565,6 +1630,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self.viewport.pymol.stop()
         except Exception as exc:
             print(f"PyMOL stop warning: {exc}")
+
+    def _finish_close(self):
+        self._force_close = True
+        self._shutdown_once()
         self.close()
 
     def _on_close_save_done(self, dialog, result):
@@ -1575,7 +1644,10 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         path = gfile.get_path()
         if path:
             self._current_session_path = path
-            self.cmd.save(path)
+            if path.lower().endswith(".psex"):
+                save_psex(self, path)
+            else:
+                self.cmd.save(path)
             self._finish_close()
 
     def _on_close_prompt_response(self, _dialog, response):
@@ -1583,22 +1655,18 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             self._finish_close()
         elif response == "save":
             if self._current_session_path:
-                self.cmd.save(self._current_session_path)
+                if self._current_session_path.lower().endswith(".psex"):
+                    save_psex(self, self._current_session_path)
+                else:
+                    self.cmd.save(self._current_session_path)
                 self._finish_close()
             else:
-                dialog = Gtk.FileDialog(title="Save PyMOL Session", initial_name="session.pse")
+                dialog = Gtk.FileDialog(title="Save Session", initial_name="session.pse")
                 dialog.save(self, None, self._on_close_save_done)
 
     def _on_close_request(self, _win):
         if getattr(self, "_force_close", False):
-            self._closing = True
-            if self._feedback_timer:
-                GLib.source_remove(self._feedback_timer)
-            self._feedback_timer = 0
-            try:
-                self.viewport.pymol.stop()
-            except Exception as exc:
-                print(f"Plugin initialization warning: {exc}")
+            self._shutdown_once()
             return False
 
         try:
@@ -1609,7 +1677,7 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
         if has_objects:
             dialog = Adw.AlertDialog(
                 heading="Save Project Before Closing?",
-                body="You have molecular objects open in the workspace. Save your PyMOL session (.pse) before exiting?",
+                body="You have molecular objects open in the workspace. Save your session (.pse / .psex) before exiting?",
             )
             dialog.add_response("cancel", "Cancel")
             dialog.add_response("discard", "Discard")
@@ -1622,24 +1690,18 @@ class PyMOLGtkGUI(Adw.ApplicationWindow, PyMOLDesktopGUI):
             dialog.present(self)
             return True
 
-        self._closing = True
-        self.mcp_server.stop()
-        self.recovery_mgr.stop_clean()
-        if self._feedback_timer:
-            GLib.source_remove(self._feedback_timer)
-        self._feedback_timer = 0
-        try:
-            self.viewport.pymol.stop()
-        except Exception as exc:
-            print(f"PyMOL stop warning: {exc}")
+        self._shutdown_once()
         return False
 
 
 class PyMOLGtkApplication(Adw.Application):
-    """AdwApplication entrypoint for PyMOL-GTK."""
+    """AdwApplication entrypoint for SilMOriL."""
 
     def __init__(self):
-        super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        super().__init__(
+            application_id=APP_ID,
+            flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.HANDLES_COMMAND_LINE,
+        )
 
     def do_activate(self):
         global window
@@ -1652,9 +1714,29 @@ class PyMOLGtkApplication(Adw.Application):
         for gfile in files:
             path = gfile.get_path()
             if path:
-                window.cmd.load(path, async_=1)
+                window.open_path(path)
+
+    def do_command_line(self, command_line):
+        args = command_line.get_arguments()[1:]
+        files = []
+        skip_next = False
+        for arg in args:
+            if skip_next:
+                skip_next = False
+                continue
+            if arg in ("-N", "-M", "-S", "-d", "-l", "-r", "-u"):
+                skip_next = True
+                continue
+            if arg.startswith("-"):
+                continue
+            if os.path.exists(arg):
+                files.append(arg)
+        self.do_activate()
+        for path in files:
+            window.open_path(path)
+        return 0
 
 
 def execapp():
     app = PyMOLGtkApplication()
-    return app.run(sys.argv[:1])
+    return app.run(sys.argv)

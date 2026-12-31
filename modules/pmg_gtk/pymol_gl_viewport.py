@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Offscreen EGL OpenGL Compatibility Viewport widget for PyMOL-GTK."""
+"""Offscreen EGL OpenGL Compatibility Viewport widget for SilMOriL."""
 
 import math
 import os
@@ -60,6 +60,9 @@ class PyMOLGLViewport(Gtk.Widget):
             os.environ.get("PYMOL_GTK_DMABUF") == "1"
             and hasattr(Gdk, "DmabufTextureBuilder")
         )
+        self._dmabuf_failures = 0
+        self._surface = None
+        self._surface_scale_handler = 0
         self._pinch_last_scale = 1.0
         self._pinch_last_angle = 0.0
 
@@ -147,6 +150,17 @@ class PyMOLGLViewport(Gtk.Widget):
         self._wake_idle_timer()
         super().queue_draw()
 
+    def _current_scale(self) -> float:
+        native = self.get_native()
+        if native is not None:
+            surface = native.get_surface()
+            if surface is not None and hasattr(surface, "get_scale"):
+                try:
+                    return max(1.0, float(surface.get_scale()))
+                except Exception:
+                    pass
+        return max(1.0, float(self.get_scale_factor()))
+
     def _on_realize(self, _widget):
         if self._egl is None:
             try:
@@ -155,6 +169,13 @@ class PyMOLGLViewport(Gtk.Widget):
                 import traceback
                 traceback.print_exc()
                 return
+        native = self.get_native()
+        surface = native.get_surface() if native is not None else None
+        if surface is not None and hasattr(surface, "get_scale"):
+            self._surface = surface
+            self._surface_scale_handler = surface.connect(
+                "notify::scale", self._on_scale_changed
+            )
         self._update_display_scale()
         self._dirty = True
         self._idle_miss_count = 0
@@ -163,13 +184,22 @@ class PyMOLGLViewport(Gtk.Widget):
             self._idle_source_id = GLib.timeout_add(self._IDLE_FAST_MS, self._pymol_process)
 
     def _on_unrealize(self, _widget):
+        if self._surface is not None and self._surface_scale_handler:
+            try:
+                self._surface.disconnect(self._surface_scale_handler)
+            except Exception:
+                pass
+        self._surface = None
+        self._surface_scale_handler = 0
         if self._idle_source_id:
             GLib.source_remove(self._idle_source_id)
             self._idle_source_id = 0
         self._cached_texture = None
+        self._last_px_w = 0
+        self._last_px_h = 0
         self._dirty = True
         if self._egl is not None:
-            for cleanup in ("close", "destroy"):
+            for cleanup in ("destroy", "close"):
                 fn = getattr(self._egl, cleanup, None)
                 if callable(fn):
                     try:
@@ -184,7 +214,7 @@ class PyMOLGLViewport(Gtk.Widget):
         self.queue_draw()
 
     def _update_display_scale(self):
-        scale = max(1, int(self.get_scale_factor()))
+        scale = max(1, int(round(self._current_scale())))
         try:
             self.cmd.set("display_scale_factor", scale)
         except Exception:
@@ -218,12 +248,17 @@ class PyMOLGLViewport(Gtk.Widget):
             logging.getLogger(__name__).debug("PyMOL idle tick error: %s", exc)
         return GLib.SOURCE_CONTINUE
 
+    def _record_dmabuf_failure(self):
+        self._dmabuf_failures += 1
+        if self._dmabuf_failures >= 3:
+            self._dmabuf_enabled = False
+
     def _try_build_dmabuf_texture(self, px_w: int, px_h: int):
         if not self._dmabuf_enabled or self._egl is None:
             return None
         exported = self._egl.export_dmabuf()
         if not exported:
-            self._dmabuf_enabled = False
+            self._record_dmabuf_failure()
             return None
         fds, width, height, modifier, strides, offsets, fourcc = exported
         try:
@@ -243,10 +278,12 @@ class PyMOLGLViewport(Gtk.Widget):
                 builder.set_offset(idx, offset)
             tex = builder.build()
             if tex is None:
-                self._dmabuf_enabled = False
+                self._record_dmabuf_failure()
+                return None
+            self._dmabuf_failures = 0
             return tex
         except Exception:
-            self._dmabuf_enabled = False
+            self._record_dmabuf_failure()
             return None
         finally:
             for fd in fds:
@@ -262,9 +299,9 @@ class PyMOLGLViewport(Gtk.Widget):
         if w <= 0 or h <= 0 or self._egl is None:
             return
 
-        scale = max(1, int(self.get_scale_factor()))
-        px_w = max(1, w * scale)
-        px_h = max(1, h * scale)
+        scale = self._current_scale()
+        px_w = max(1, int(round(w * scale)))
+        px_h = max(1, int(round(h * scale)))
 
         needs_render = (
             self._dirty
@@ -276,23 +313,31 @@ class PyMOLGLViewport(Gtk.Widget):
             texture = None
             with self:
                 if px_w != self._last_px_w or px_h != self._last_px_h:
-                    self._egl.resize(px_w, px_h)
-                    self.pymol.reshape(px_w, px_h, True)
-                    self._last_px_w = px_w
-                    self._last_px_h = px_h
+                    resized = self._egl.resize(px_w, px_h)
+                    if isinstance(resized, (tuple, list)) and len(resized) == 2:
+                        actual_w, actual_h = int(resized[0]), int(resized[1])
+                    else:
+                        actual_w, actual_h = px_w, px_h
+                    if actual_w <= 0 or actual_h <= 0:
+                        return
+                    self.pymol.reshape(actual_w, actual_h, True)
+                    self._last_px_w = actual_w
+                    self._last_px_h = actual_h
 
+                tex_w = self._last_px_w or px_w
+                tex_h = self._last_px_h or px_h
                 self.pymol.draw()
                 if self._dmabuf_enabled:
-                    texture = self._try_build_dmabuf_texture(px_w, px_h)
+                    texture = self._try_build_dmabuf_texture(tex_w, tex_h)
                 if texture is None:
                     raw = self._egl.read_bgra_bytes()
                     if raw:
                         texture = Gdk.MemoryTexture.new(
-                            px_w,
-                            px_h,
+                            tex_w,
+                            tex_h,
                             Gdk.MemoryFormat.B8G8R8A8,
                             GLib.Bytes.new(raw),
-                            px_w * 4,
+                            tex_w * 4,
                         )
             if texture is None:
                 return
@@ -312,7 +357,7 @@ class PyMOLGLViewport(Gtk.Widget):
         snapshot.restore()
 
     def _to_pymol_coords(self, x: float, y: float):
-        scale = max(1, int(self.get_scale_factor()))
+        scale = self._current_scale()
         h = max(1, self.get_height())
         return int(round(scale * x)), int(round(scale * (h - y)))
 
@@ -421,9 +466,10 @@ class PyMOLGLViewport(Gtk.Widget):
         for gfile in files:
             path = gfile.get_path()
             if path:
-                if self.gui is not None:
-                    from . import file_dialogs
-                    file_dialogs.load_dialog(self.gui, path)
+                if self.gui is not None and hasattr(self.gui, "open_path"):
+                    self.gui.open_path(path)
+                elif self.gui is not None and hasattr(self.gui, "load_dialog"):
+                    self.gui.load_dialog(path)
                 else:
                     self.cmd.load(path, async_=1)
                 loaded += 1

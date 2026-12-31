@@ -1,38 +1,41 @@
-# Snapcraft manifest for PyMOL-GTK (strict confinement on core26 + gnome extension).
+# Snapcraft manifest for SilMOriL (strict confinement on core26 + gnome extension).
 # Designed for both local Podman builds and remote Launchpad builds via:
 #   snapcraft pack --destructive-mode --platform=amd64
 #   snapcraft remote-build --launchpad-accept-public-upload
 # Verify squashfs before upload (meta/snap.yaml, meta/gui/icon.png, .desktop, bin):
-#   unsquashfs -cat pymol-gtk_<ver>_amd64.snap meta/snap.yaml
-#   unsquashfs -l pymol-gtk_<ver>_amd64.snap | grep -E 'meta/|usr/bin/'
+#   unsquashfs -cat silmoril_<ver>_amd64.snap meta/snap.yaml
+#   unsquashfs -l silmoril_<ver>_amd64.snap | grep -E 'meta/|usr/bin/'
 # Store publication (authenticate via SNAPCRAFT_STORE_CREDENTIALS; never hardcode creds):
-#   snapcraft upload --release=latest/stable pymol-gtk_<ver>_amd64.snap
-#   snapcraft upload-metadata pymol-gtk_<ver>_amd64.snap --force
-name: pymol-gtk
-title: PyMOL-GTK
+#   snapcraft upload --release=latest/stable silmoril_<ver>_amd64.snap
+#   snapcraft upload-metadata silmoril_<ver>_amd64.snap --force
+name: silmoril
+title: SilMOriL
 base: core26
-version: "0.1.0"
-summary: Experimental GTK4/Libadwaita port of Open-Source PyMOL
+version: "1.0.0"
+summary: GTK4/Libadwaita molecular workbench based on PyMOL™ technology
 description: |
-  PyMOL-GTK is an unofficial, experimental GNU/Linux GTK4 and Libadwaita port
-  of Open-Source PyMOL engineered for GNOME with zero Qt or KDE dependencies.
+  SilMOriL is an unofficial GNU/Linux GTK4 and Libadwaita molecular
+  visualization workbench based on PyMOL™ technology (Open-Source PyMOL),
+  engineered for GNOME with zero Qt or KDE dependencies.
 
-  It replaces PyQt/PySide with native PyGObject (GTK4 + Libadwaita), an offscreen
-  EGL OpenGL Compatibility Profile + DMA-BUF/BGRA viewport bridge, XDG Desktop
-  Portal file dialogs, a movable Island Command Bar, PDB & Python Studio
-  (GtkSource 5 autocompletion), Figure Presets, AlphaFold DB fetching, Ligand 2D
-  interaction maps, Measurements & Contacts, Export to R (rgl / r3dmol / Quarto),
-  and legacy-hardware optimizations for Intel 4th Gen+ and equivalent AMD GPUs.
+  It pairs a hardened offscreen EGL OpenGL Compatibility Profile + DMA-BUF/BGRA
+  viewport bridge (with Wayland fractional DPI scaling) with Explore / Analyze /
+  Expert modes, keyboard-accessible sequence strip ruler, portal-native file
+  dialogs, explicit .pse/.psex session trust gates, PDB & Python Studio, Figure
+  Presets, AlphaFold DB fetching, Ligand 2D interaction maps, Measurements &
+  Contacts, Export to R (rgl / r3dmol / Quarto), and an opt-in Unix-socket MCP
+  bridge.
 
   Experimental, non-commercial software provided "AS IS" to the maximum extent
   permitted by applicable law; not intended for clinical, medical, or diagnostic
   use. Zero telemetry is collected; Fetch queries connect over HTTPS to public
   databases.
   Licensed under the Open-Source PyMOL License (LICENSE) and BSD-3-Clause
-  (LICENSE.packaging); see usr/share/licenses/pymol-gtk/NOTICE.
-  Trademark & Non-Affiliation Notice: Not affiliated with, endorsed by, or
-  supported by Schrodinger, LLC. PyMOL is a trademark of Schrodinger, LLC.
-adopt-info: pymol-gtk
+  (LICENSE.packaging); see usr/share/licenses/silmoril/NOTICE.
+  Trademark & Non-Affiliation Notice: Based on PyMOL™ technology. Not affiliated
+  with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of
+  Schrodinger, LLC.
+adopt-info: silmoril
 grade: stable
 confinement: strict
 license: BSD-3-Clause
@@ -46,10 +49,10 @@ platforms:
   amd64:
 
 apps:
-  pymol-gtk:
-    command: usr/bin/pymol-gtk
-    common-id: io.github.antux912012.PyMOLGTK
-    desktop: usr/share/applications/io.github.antux912012.PyMOLGTK.desktop
+  silmoril:
+    command: usr/bin/silmoril
+    common-id: io.github.antux912012.SilMOriL
+    desktop: usr/share/applications/io.github.antux912012.SilMOriL.desktop
     extensions:
       - gnome
     plugs:
@@ -72,13 +75,13 @@ parts:
       mkdir -p "$CRAFT_PART_INSTALL/usr/include"
       cp -R include/* "$CRAFT_PART_INSTALL/usr/include/"
 
-  pymol-gtk:
+  silmoril:
     after:
       - mmtf-cpp
     plugin: nil
     source: .
     parse-info:
-      - usr/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml
+      - usr/share/metainfo/io.github.antux912012.SilMOriL.metainfo.xml
     build-packages:
       - build-essential
       - cmake
@@ -120,15 +123,16 @@ parts:
         --prefix="$CRAFT_PART_INSTALL/usr" \
         --config-settings json=True \
         --config-settings vmd-plugins=False .
-      install -Dm755 snap/local/pymol-gtk-snap-launcher "$CRAFT_PART_INSTALL/usr/bin/pymol-gtk"
-      install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop "$CRAFT_PART_INSTALL/usr/share/applications/io.github.antux912012.PyMOLGTK.desktop"
-      install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml"
+      install -Dm755 snap/local/pymol-gtk-snap-launcher "$CRAFT_PART_INSTALL/usr/bin/silmoril"
+      ln -sf silmoril "$CRAFT_PART_INSTALL/usr/bin/pymol-gtk"
+      install -Dm644 flatpak/io.github.antux912012.SilMOriL.desktop "$CRAFT_PART_INSTALL/usr/share/applications/io.github.antux912012.SilMOriL.desktop"
+      install -Dm644 flatpak/io.github.antux912012.SilMOriL.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/io.github.antux912012.SilMOriL.metainfo.xml"
       for s in 16 24 32 48 64 128 256 512; do
-        install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.PyMOLGTK.png"
+        install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.SilMOriL.png"
       done
-      install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE"
-      install -Dm644 LICENSE.packaging "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/LICENSE.packaging"
-      install -Dm644 NOTICE "$CRAFT_PART_INSTALL/usr/share/licenses/pymol-gtk/NOTICE"
+      install -Dm644 LICENSE "$CRAFT_PART_INSTALL/usr/share/licenses/silmoril/LICENSE"
+      install -Dm644 LICENSE.packaging "$CRAFT_PART_INSTALL/usr/share/licenses/silmoril/LICENSE.packaging"
+      install -Dm644 NOTICE "$CRAFT_PART_INSTALL/usr/share/licenses/silmoril/NOTICE"
     prime:
       - -usr/lib/*/libglib-2.0*
       - -usr/lib/*/libgobject-2.0*

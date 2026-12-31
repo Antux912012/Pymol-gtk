@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.antux912012.SilMOriL</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-PyMOL-Open-Source AND BSD-3-Clause</project_license>
+  <name>SilMOriL</name>
+  <summary>GTK4/Libadwaita molecular workbench based on PyMOL™ technology</summary>
+  <description>
+    <p>
+      SilMOriL is a native GNU/Linux GTK4 and Libadwaita molecular visualization workbench based on Open-Source PyMOL, with zero Qt or KDE dependencies.
+    </p>
+    <p>
+      It pairs a hardened offscreen EGL OpenGL Compatibility Profile viewport (with Wayland fractional DPI scaling) with a modern Libadwaita interface, Explore / Analyze / Expert workspace modes, keyboard-accessible sequence ruler, portal-native file dialogs, explicit session trust gates, and an opt-in Unix-socket MCP bridge.
+    </p>
+    <p>
+      Experimental, non-commercial software provided &quot;AS IS&quot; to the maximum extent permitted by applicable law; not intended for clinical, medical, or diagnostic use. Zero telemetry is collected; Fetch queries connect over HTTPS to external public databases.
+    </p>
+    <p>
+      Trademark &amp; Non-Affiliation Notice: SilMOriL is an independent, unofficial community GTK4/Libadwaita workbench based on PyMOL™ technology (Open-Source PyMOL source code). It is not affiliated with, endorsed by, or supported by Schrodinger, LLC, and is distinct from Schrodinger&apos;s official Incentive PyMOL products. PyMOL is a trademark of Schrodinger, LLC.
+    </p>
+  </description>
+  <categories>
+    <category>Science</category>
+    <category>Chemistry</category>
+    <category>Biology</category>
+    <category>Education</category>
+  </categories>
+  <launchable type="desktop-id">io.github.antux912012.SilMOriL.desktop</launchable>
+  <url type="homepage">https://github.com/Antux912012/Pymol-gtk</url>
+  <url type="bugtracker">https://github.com/Antux912012/Pymol-gtk/issues</url>
+  <url type="vcs-browser">https://github.com/Antux912012/Pymol-gtk</url>
+  <replaces>
+    <id>io.github.antux912012.PyMOLGTK</id>
+  </replaces>
+  <provides>
+    <id>io.github.antux912012.PyMOLGTK</id>
+    <binary>silmoril</binary>
+    <binary>pymol-gtk</binary>
+  </provides>
+  <developer id="io.github.antux912012">
+    <name>Antux912012 (Community Maintainer)</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <caption>SilMOriL GTK4/Libadwaita workbench rendering ubiquitin (1ubq) with Objects and Layers panel</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-main.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Side-by-Side Comparison (grid_mode) with Align, Super, and CEAlign between 1ubq and 1BBB</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-side-by-side.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Interactive PyMOL CLI, command log, and quick-action toolbar</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-console.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>First-run Guided Tour and Ready to Visualize landing card</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-welcome.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Native Libadwaita Save Project Before Closing safety prompt</caption>
+      <image>https://raw.githubusercontent.com/Antux912012/Pymol-gtk/gtk4/flatpak/screenshots/screenshot-save-prompt.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="1.0.0" date="2026-12-31" type="stable">
+      <description>
+        <p>SilMOriL v1.0.0: rebrands PyMOL-GTK to SilMOriL with PyMOL™ trademark compliance and one-time legacy XDG migration; replaces TCP MCP server with an authenticated Unix domain socket bridge (disabling arbitrary command execution by default); adds AlphaFold redirect pinning and explicit .pse/.psex session trust gates; hardens EGL GL error checking, framebuffer limits, EGL_KHR_fence_sync DMA-BUF fallback, and Wayland fractional DPI scaling; adds per-PID recovery lockfiles, recursive 256 MiB undo byte budgets, Explore / Analyze / Expert modes, keyboard-accessible sequence strip ruler, and GTK4.18+ deprecation fixes.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-12-28" type="stable">
+      <description>
+        <p>UI/UX refinement and anti-slop polish release: flattens the empty-state welcome view, makes the Guided Tour and Island Command Bar opt-in without overriding user visibility, fixes Settings ColumnView entry clipping and adds row unbind cleanup, wraps Builder and Wizard controls for narrow sidebars, adds an empty state and deferred popover-safe refresh to Objects &amp; Layers, re-clamps expanded Island Command Bar bounds, prevents bottom command drawer clipping, fixes bidirectional sidebar toggle bindings and live selection-count telemetry, pads Volume transfer nodes and caches histogram reads, updates Command Reference empty search state, migrates deprecated dim-label CSS to dimmed, and removes dead duplicate render popover code.</p>
+      </description>
+    </release>
+  </releases>
+</component>

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=SilMOriL
+GenericName=Molecular Visualization System
+Comment=Native GTK4/Libadwaita molecular visualization workbench based on PyMOL™ technology
+Exec=silmoril %F
+Icon=io.github.antux912012.SilMOriL
+Terminal=false
+Type=Application
+Categories=Science;Chemistry;Biology;Education;
+MimeType=chemical/x-pdb;chemical/x-cif;chemical/x-mmcif;chemical/x-mdl-molfile;chemical/x-mdl-sdfile;chemical/x-mol2;chemical/x-xyz;
+StartupNotify=true
+Keywords=molecular;protein;pdb;crystallography;structural biology;gtk4;silmoril;pymol;

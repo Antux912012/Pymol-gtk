@@ -17,6 +17,7 @@ class _FakeMenuBar:
     def __init__(self, win):
         self.win = win
         self._cascades = {}
+        self._menu_actions = {}
         self._counter = 0
 
     def _resolve_menu(self, menu_key: str) -> Gio.Menu:
@@ -29,7 +30,18 @@ class _FakeMenuBar:
         return None
 
     def addmenu(self, menu_name, *args, **kwargs):
-        self.addcascademenu("", menu_name, **kwargs)
+        label = kwargs.get("label") or menu_name
+        if menu_name in self._cascades or menu_name in self.win.menudict:
+            return
+        sub = Gio.Menu()
+        self._cascades[menu_name] = sub
+        root = self.win.menudict.get("_menubar")
+        if root is not None:
+            root.append_submenu(label, sub)
+        else:
+            parent_menu = self.win.menudict.get("Plugin")
+            if parent_menu is not None:
+                parent_menu.append_submenu(label, sub)
 
     def addcascademenu(self, parent_key, key, label=None, **_kwargs):
         if key in self._cascades:
@@ -47,9 +59,20 @@ class _FakeMenuBar:
         if menu is None:
             return
         n = menu.get_n_items()
-        stop = n if end is None else min(n, end + 1)
-        for idx in range(stop - 1, max(-1, start - 1), -1):
+        if end is None or end == "end":
+            stop = n
+        else:
+            stop = min(n, int(end) + 1)
+        actions = self._menu_actions.get(menu_key, [])
+        for idx in range(stop - 1, max(-1, int(start) - 1), -1):
             menu.remove(idx)
+            if 0 <= idx < len(actions):
+                act_name = actions.pop(idx)
+                if act_name:
+                    try:
+                        self.win.remove_action(act_name)
+                    except Exception:
+                        pass
 
     def addmenuitem(self, menu_key, kind, statusHelp="", label=None, command=None, **kwargs):
         menu = self._resolve_menu(menu_key)
@@ -61,6 +84,7 @@ class _FakeMenuBar:
 
         if kind == "separator":
             menu.append_section(None, Gio.Menu())
+            self._menu_actions.setdefault(menu_key, []).append(None)
             return
 
         def _safe_call(fn):
@@ -91,6 +115,7 @@ class _FakeMenuBar:
             act.connect("activate", _toggle)
             self.win.add_action(act)
             menu.append(text, f"win.{act_name}")
+            self._menu_actions.setdefault(menu_key, []).append(act_name)
             return
 
         if kind in ("command", "radiobutton") and command is not None:
@@ -100,6 +125,7 @@ class _FakeMenuBar:
             act.connect("activate", lambda _a, _p, fn=command: _safe_call(fn))
             self.win.add_action(act)
             menu.append(text, f"win.{act_name}")
+            self._menu_actions.setdefault(menu_key, []).append(act_name)
 
 
 class _FakeSkin:

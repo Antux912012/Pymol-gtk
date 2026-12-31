@@ -1,4 +1,4 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""PyMOL-GTK: Native GTK4 / Libadwaita frontend for Open-Source PyMOL."""
+"""SilMOriL: Native GTK4 / Libadwaita molecular workbench based on PyMOL™ technology."""
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

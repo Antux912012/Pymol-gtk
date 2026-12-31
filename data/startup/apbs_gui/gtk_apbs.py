@@ -63,7 +63,7 @@ def show_apbs_dialog(_self=None):
     box.append(grp_vis)
 
     status_lbl = Gtk.Label(label="", xalign=0, wrap=True)
-    status_lbl.add_css_class("dim-label")
+    status_lbl.add_css_class("dimmed")
     box.append(status_lbl)
 
     tv.set_content(box)

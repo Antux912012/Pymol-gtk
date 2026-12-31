@@ -291,7 +291,7 @@ def show_alphafold_dialog(gui):
     box.append(group)
 
     status_lbl = Gtk.Label(label="", wrap=True)
-    status_lbl.add_css_class("dim-label")
+    status_lbl.add_css_class("dimmed")
     box.append(status_lbl)
 
     tv.set_content(box)
@@ -306,35 +306,10 @@ def show_alphafold_dialog(gui):
         status_lbl.set_text(f"Resolving AlphaFold model for {acc}…")
 
         def _worker():
-            import json
-            url = f"https://alphafold.ebi.ac.uk/files/AF-{acc}-F1-model_v4.pdb"
+            from .file_dialogs import download_alphafold_model
             try:
-                api_req = urllib.request.Request(
-                    f"https://alphafold.ebi.ac.uk/api/prediction/{acc}",
-                    headers={"User-Agent": "PyMOL-GTK"},
-                )
-                with urllib.request.urlopen(api_req, timeout=15) as api_resp:
-                    api_data = json.loads(api_resp.read(1024 * 1024).decode("utf-8"))
-                if isinstance(api_data, list) and api_data:
-                    pdb_url = api_data[0].get("pdbUrl")
-                    if isinstance(pdb_url, str) and pdb_url.startswith("https://"):
-                        url = pdb_url
-            except Exception:
-                pass
-            fd, out_path = tempfile.mkstemp(prefix=f"AF-{acc}-", suffix=".pdb")
-            os.close(fd)
-            _MAX_AF_BYTES = 50 * 1024 * 1024
-            try:
-                total = 0
-                with urllib.request.urlopen(url, timeout=20) as resp, open(out_path, "wb") as dst:
-                    while chunk := resp.read(65536):
-                        total += len(chunk)
-                        if total > _MAX_AF_BYTES:
-                            raise OSError("Downloaded AlphaFold file exceeds 50 MiB limit")
-                        dst.write(chunk)
-            except (urllib.error.URLError, OSError, TimeoutError) as exc:
-                if os.path.exists(out_path):
-                    os.remove(out_path)
+                out_path = download_alphafold_model(acc, fmt="pdb")
+            except (urllib.error.URLError, OSError, TimeoutError, ValueError) as exc:
                 err_msg = f"Download failed: {exc}"
                 def _on_err():
                     if win.get_visible():
@@ -478,7 +453,7 @@ def show_ligand_2d_dialog(gui):
         wrap=True,
     )
     legend.add_css_class("caption")
-    legend.add_css_class("dim-label")
+    legend.add_css_class("dimmed")
     legend.set_margin_top(6)
     legend.set_margin_bottom(8)
     legend.set_margin_start(12)

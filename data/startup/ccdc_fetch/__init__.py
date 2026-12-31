@@ -154,7 +154,7 @@ def _open_gtk_dialog():
         wrap=True,
         xalign=0,
     )
-    info.add_css_class("dim-label")
+    info.add_css_class("dimmed")
     box.append(info)
 
     grp = Adw.PreferencesGroup()
@@ -170,7 +170,7 @@ def _open_gtk_dialog():
     box.append(grp)
 
     status_lbl = Gtk.Label(label="", wrap=True, xalign=0)
-    status_lbl.add_css_class("dim-label")
+    status_lbl.add_css_class("dimmed")
     box.append(status_lbl)
 
     btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, halign=Gtk.Align.END)

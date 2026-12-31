@@ -174,7 +174,7 @@ def show_pdb_python_editor(gui):
     pdb_bar.set_margin_top(8)
 
     pdb_stats = Gtk.Label(label="No structure loaded", xalign=0, hexpand=True)
-    pdb_stats.add_css_class("dim-label")
+    pdb_stats.add_css_class("dimmed")
     pdb_stats.add_css_class("numeric")
 
     pdb_filter = Gtk.SearchEntry(placeholder_text="Filter ATOM / HETATM / chain…")
@@ -324,7 +324,7 @@ def show_pdb_python_editor(gui):
         xalign=0,
         hexpand=True,
     )
-    py_hint.add_css_class("dim-label")
+    py_hint.add_css_class("dimmed")
 
     btn_open_py = Gtk.Button(label="Open .py…")
     btn_save_py = Gtk.Button(label="Save .py…")

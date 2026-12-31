@@ -1,8 +1,8 @@
 # Maintainer: Antonio De Gaetano <antux912012@users.noreply.github.com>
-pkgname=pymol-gtk
-pkgver=0.1.0
+pkgname=silmoril
+pkgver=1.0.0
 pkgrel=1
-pkgdesc="Unofficial community GTK4/Libadwaita port of Open-Source PyMOL for GNOME (zero Qt/KDE)"
+pkgdesc="Native GTK4/Libadwaita molecular visualization workbench based on PyMOL™ technology (zero Qt/KDE)"
 arch=('x86_64')
 url="https://github.com/Antux912012/Pymol-gtk"
 license=('custom:PyMOL' 'BSD-3-Clause')
@@ -31,7 +31,8 @@ makedepends=(
   'nlohmann-json'
   'mmtf-cpp'
 )
-provides=('pymol-gtk')
+provides=('silmoril' 'pymol-gtk')
+replaces=('pymol-gtk')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/v${pkgver}.tar.gz")
 sha256sums=('868b388cb1d4df6a61e0d2668f4884e0fbe124421fa3f01a931ae49799fa6e52')
 
@@ -47,17 +48,18 @@ package() {
   cd "${srcdir}/Pymol-gtk-${pkgver}"
   python -m installer --destdir="${pkgdir}" dist/*.whl
 
-  install -Dm755 flatpak/pymol-gtk-launcher "${pkgdir}/usr/bin/pymol-gtk"
-  sed -i 's|/app/lib/python3\.\*/site-packages|/usr/lib/python3.*/site-packages|g' "${pkgdir}/usr/bin/pymol-gtk"
+  install -Dm755 flatpak/silmoril-launcher "${pkgdir}/usr/bin/silmoril"
+  ln -sf silmoril "${pkgdir}/usr/bin/pymol-gtk"
+  sed -i 's|/app/lib/python3\.\*/site-packages|/usr/lib/python3.*/site-packages|g' "${pkgdir}/usr/bin/silmoril"
 
-  install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.desktop \
-    "${pkgdir}/usr/share/applications/io.github.antux912012.PyMOLGTK.desktop"
-  install -Dm644 flatpak/io.github.antux912012.PyMOLGTK.metainfo.xml \
-    "${pkgdir}/usr/share/metainfo/io.github.antux912012.PyMOLGTK.metainfo.xml"
+  install -Dm644 flatpak/io.github.antux912012.SilMOriL.desktop \
+    "${pkgdir}/usr/share/applications/io.github.antux912012.SilMOriL.desktop"
+  install -Dm644 flatpak/io.github.antux912012.SilMOriL.metainfo.xml \
+    "${pkgdir}/usr/share/metainfo/io.github.antux912012.SilMOriL.metainfo.xml"
 
   for s in 16 24 32 48 64 128 256 512; do
     install -Dm644 "flatpak/icons/${s}x${s}/io.github.antux912012.PyMOLGTK.png" \
-      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.PyMOLGTK.png"
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/io.github.antux912012.SilMOriL.png"
   done
 
   install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"

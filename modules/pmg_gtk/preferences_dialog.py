@@ -4,23 +4,25 @@ import json
 import os
 from gi.repository import Adw, Gio, GLib, Gtk
 
+from .constants import APP_NAME, APP_SLUG, resolve_mcp_socket_path
+
 DEFAULT_PREFS = {
     "color_scheme": "system",
     "layers_position": "right",
     "show_layers_panel": True,
+    "ui_mode": "explore",
     "tour_completed": False,
     "mcp_enabled": False,
-    "mcp_port": 8765,
     "custom_shortcuts": [],
 }
 
 
 class PreferencesManager:
-    """Loads, saves, and applies PyMOL-GTK user preferences and custom shortcuts."""
+    """Loads, saves, and applies SilMOriL user preferences and custom shortcuts."""
 
     def __init__(self, gui):
         self.gui = gui
-        self.config_dir = os.path.join(GLib.get_user_config_dir(), "pymol-gtk")
+        self.config_dir = os.path.join(GLib.get_user_config_dir(), APP_SLUG)
         os.makedirs(self.config_dir, exist_ok=True)
         self.prefs_path = os.path.join(self.config_dir, "prefs.json")
         self.data = dict(DEFAULT_PREFS)
@@ -154,7 +156,7 @@ def show_preferences_dialog(gui):
     grp_help = Adw.PreferencesGroup(title="Guided Tour and Commands Manual")
     row_tour = Adw.ActionRow(
         title="Interactive Guided Tour",
-        subtitle="Walk through the PyMOL-GTK interface and core workflow",
+        subtitle="Walk through the SilMOriL interface and core workflow",
     )
     btn_tour = Gtk.Button(label="Start Tour")
     btn_tour.add_css_class("suggested-action")
@@ -263,13 +265,14 @@ def show_preferences_dialog(gui):
 
     # Page 3: AI / MCP Server
     page_mcp = Adw.PreferencesPage(title="AI / MCP", icon_name="network-server-symbolic")
+    sock_path = getattr(getattr(gui, "mcp_server", None), "socket_path", None) or resolve_mcp_socket_path()
     grp_mcp = Adw.PreferencesGroup(
         title="Model Context Protocol (MCP) Server",
-        description="Allow local AI assistants to inspect and control PyMOL-GTK over localhost JSON-RPC.",
+        description=f"Allow local AI assistants to inspect and control {APP_NAME} over a local Unix socket JSON-RPC bridge.",
     )
     sw_mcp = Adw.SwitchRow(
         title="Enable Local MCP Server",
-        subtitle=f"Endpoint: http://127.0.0.1:{gui.prefs_mgr.data.get('mcp_port', 8765)}/mcp",
+        subtitle=f"Socket: {sock_path}",
         active=bool(gui.prefs_mgr.data.get("mcp_enabled", False)),
     )
 
@@ -279,7 +282,11 @@ def show_preferences_dialog(gui):
         gui.prefs_mgr.save()
         if enabled:
             ok = gui.mcp_server.start()
-            gui.show_toast(f"MCP listening on {gui.mcp_server.endpoint_url}" if ok else "Failed to bind MCP port")
+            gui.show_toast(
+                f"MCP listening on {getattr(gui.mcp_server, 'socket_path', sock_path)}"
+                if ok
+                else "Failed to bind MCP socket"
+            )
         else:
             gui.mcp_server.stop()
             gui.show_toast("MCP server stopped")
@@ -289,7 +296,7 @@ def show_preferences_dialog(gui):
 
     row_cfg = Adw.ActionRow(
         title="Copy MCP Client Config",
-        subtitle="Passes per-session Bearer token via PYMOL_MCP_TOKEN env var for stdio bridge",
+        subtitle="Passes per-session Bearer token via SILMARIL_MCP_TOKEN env var for stdio bridge",
     )
     btn_copy_cfg = Gtk.Button(label="Copy JSON")
 
@@ -297,16 +304,16 @@ def show_preferences_dialog(gui):
         cfg = json.dumps(
             {
                 "mcpServers": {
-                    "pymol-gtk": {
+                    APP_SLUG: {
                         "command": "python3",
                         "args": [
                             "-m",
                             "pmg_gtk.mcp_server",
-                            "--url",
-                            gui.mcp_server.endpoint_url,
+                            "--socket",
+                            sock_path,
                         ],
                         "env": {
-                            "PYMOL_MCP_TOKEN": gui.mcp_server.token,
+                            "SILMARIL_MCP_TOKEN": gui.mcp_server.token,
                         },
                     }
                 }

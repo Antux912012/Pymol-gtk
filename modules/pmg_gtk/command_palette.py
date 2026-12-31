@@ -7,9 +7,12 @@ import re
 import gi
 
 gi.require_version("Adw", "1")
+gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
+
+from .presets import COMMAND_ALIASES
 
 _PDB_RE = re.compile(r"^[0-9][A-Za-z0-9]{3}$")
 _AF_RE = re.compile(r"^AF-[A-Za-z0-9_-]+$", re.IGNORECASE)
@@ -89,9 +92,9 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         q = search.get_text().strip()
         ql = q.lower()
 
-        def _bg_fetch(fn, target_name):
+        def _bg_fetch(target_name, kind, code_arg):
+            import os
             import threading
-            from gi.repository import GLib
 
             def _done(err=None):
                 n = 0
@@ -116,7 +119,28 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
             def _run():
                 err = None
                 try:
-                    GLib.idle_add(lambda: (fn(), False)[1])
+                    if kind == "af":
+                        from .file_dialogs import download_alphafold_model
+                        tmp_path = download_alphafold_model(code_arg, fmt="cif")
+
+                        def _load_tmp():
+                            try:
+                                cmd.load(tmp_path, target_name, async_=0)
+                            except Exception as exc:
+                                _done(str(exc))
+                                return False
+                            finally:
+                                if os.path.exists(tmp_path):
+                                    try:
+                                        os.remove(tmp_path)
+                                    except OSError:
+                                        pass
+                            _done(None)
+                            return False
+
+                        GLib.idle_add(_load_tmp)
+                        return
+                    cmd.fetch(code_arg, target_name, async_=0)
                 except Exception as exc:
                     err = str(exc)
                 GLib.idle_add(_done, err)
@@ -126,21 +150,33 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
 
         # Smart PDB / AlphaFold quick fetch
         if _PDB_RE.match(q):
-            row = Adw.ActionRow(title=f"Fetch PDB: {q.upper()}", subtitle=f"fetch {q}, async=1")
+            row = Adw.ActionRow(title=f"Fetch PDB: {q.upper()}", subtitle=f"fetch {q}, async=0 (background)")
             btn = Gtk.Button(label="Fetch")
             btn.add_css_class("suggested-action")
-            btn.connect("clicked", lambda _b, code=q: (dlg.close(), _bg_fetch(lambda: cmd.fetch(code, code.upper(), async_=0), code.upper())))
+            btn.connect("clicked", lambda _b, code=q: (dlg.close(), _bg_fetch(code.upper(), "pdb", code)))
             row.add_suffix(btn)
-            row._on_enter = lambda code=q: (dlg.close(), _bg_fetch(lambda: cmd.fetch(code, code.upper(), async_=0), code.upper()))
+            row._on_enter = lambda code=q: (dlg.close(), _bg_fetch(code.upper(), "pdb", code))
             listbox.append(row)
         elif _AF_RE.match(q):
-            af_url = f"https://alphafold.ebi.ac.uk/files/{q.upper()}-model_v4.cif"
-            row = Adw.ActionRow(title=f"Fetch AlphaFold: {q.upper()}", subtitle=af_url)
+            row = Adw.ActionRow(title=f"Fetch AlphaFold: {q.upper()}", subtitle="Download securely from alphafold.ebi.ac.uk")
             btn = Gtk.Button(label="Fetch")
             btn.add_css_class("suggested-action")
-            btn.connect("clicked", lambda _b, u=af_url, n=q.upper(): (dlg.close(), _bg_fetch(lambda: cmd.load(u, n, async_=0), n)))
+            btn.connect("clicked", lambda _b, code=q.upper(): (dlg.close(), _bg_fetch(code, "af", code)))
             row.add_suffix(btn)
-            row._on_enter = lambda u=af_url, n=q.upper(): (dlg.close(), _bg_fetch(lambda: cmd.load(u, n, async_=0), n))
+            row._on_enter = lambda code=q.upper(): (dlg.close(), _bg_fetch(code, "af", code))
+            listbox.append(row)
+
+        # Plain-English workflow aliases from presets.py
+        for label, alias_cmd in COMMAND_ALIASES:
+            if ql and ql not in label.lower() and ql not in alias_cmd.lower():
+                continue
+            row = Adw.ActionRow(title=label, subtitle=alias_cmd)
+            row.set_use_markup(False)
+            btn_run = Gtk.Button(label="Run")
+            btn_run.add_css_class("suggested-action")
+            btn_run.connect("clicked", lambda _b, c=alias_cmd: (dlg.close(), on_run_cmd(c)))
+            row.add_suffix(btn_run)
+            row._on_enter = lambda c=alias_cmd: (dlg.close(), on_run_cmd(c))
             listbox.append(row)
 
         matched = [
@@ -173,6 +209,30 @@ def show_command_palette(parent, cmd, on_insert_cli, on_run_cmd):
         sel = listbox.get_selected_row()
         if sel is not None and hasattr(sel, "_on_enter"):
             sel._on_enter()
+
+    def _on_key_pressed(_ctrl, keyval, _keycode, _state):
+        if keyval == Gdk.KEY_Escape:
+            dlg.close()
+            return True
+        if keyval in (Gdk.KEY_Down, Gdk.KEY_Up):
+            sel = listbox.get_selected_row()
+            idx = sel.get_index() if sel is not None else -1
+            nxt_idx = idx + 1 if keyval == Gdk.KEY_Down else max(0, idx - 1)
+            nxt = listbox.get_row_at_index(nxt_idx)
+            if nxt is not None:
+                listbox.select_row(nxt)
+                nxt.grab_focus()
+                search.grab_focus()
+            return True
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            _on_search_activate(search)
+            return True
+        return False
+
+    key_ctrl = Gtk.EventControllerKey()
+    key_ctrl.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+    key_ctrl.connect("key-pressed", _on_key_pressed)
+    search.add_controller(key_ctrl)
 
     search.connect("search-changed", _rebuild)
     search.connect("activate", _on_search_activate)
