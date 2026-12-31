@@ -11,7 +11,10 @@
 name: silmoril
 title: SilMOriL
 base: core26
-version: "1.0.0"
+adopt-info: silmoril
+grade: stable
+confinement: strict
+license: BSD-3-Clause
 summary: GTK4/Libadwaita molecular workbench based on PyMOL™ technology
 description: |
   SilMOriL is an unofficial GNU/Linux GTK4 and Libadwaita molecular
@@ -35,10 +38,6 @@ description: |
   Trademark & Non-Affiliation Notice: Based on PyMOL™ technology. Not affiliated
   with, endorsed by, or supported by Schrodinger, LLC. PyMOL is a trademark of
   Schrodinger, LLC.
-adopt-info: silmoril
-grade: stable
-confinement: strict
-license: BSD-3-Clause
 icon: snap/gui/pymol-gtk.png
 contact: https://github.com/Antux912012/Pymol-gtk/issues
 issues: https://github.com/Antux912012/Pymol-gtk/issues
