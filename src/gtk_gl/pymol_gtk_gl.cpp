@@ -163,6 +163,7 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
   }
 
   const EGLint config_attribs[] = {
+      EGL_SURFACE_TYPE, EGL_DONT_CARE,
       EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
       EGL_RED_SIZE, 8,
       EGL_GREEN_SIZE, 8,
@@ -172,12 +173,33 @@ int EGLCompatContext_init(EGLCompatContext *self, PyObject *args, PyObject *kwds
       EGL_STENCIL_SIZE, 8,
       EGL_NONE,
   };
+  const EGLint fallback_config_attribs[] = {
+      EGL_SURFACE_TYPE, EGL_DONT_CARE,
+      EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+      EGL_RED_SIZE, 8,
+      EGL_GREEN_SIZE, 8,
+      EGL_BLUE_SIZE, 8,
+      EGL_ALPHA_SIZE, 8,
+      EGL_NONE,
+  };
+  const EGLint minimal_config_attribs[] = {
+      EGL_SURFACE_TYPE, EGL_DONT_CARE,
+      EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+      EGL_NONE,
+  };
   EGLConfig config = nullptr;
   EGLint num_configs = 0;
-  if (!eglChooseConfig(self->display, config_attribs, &config, 1, &num_configs) ||
-      num_configs < 1 || config == nullptr) {
-    PyErr_SetString(PyExc_RuntimeError, "eglChooseConfig failed");
-    return -1;
+  if ((!eglChooseConfig(self->display, config_attribs, &config, 1, &num_configs) ||
+       num_configs < 1 || config == nullptr) &&
+      (!eglChooseConfig(self->display, fallback_config_attribs, &config, 1, &num_configs) ||
+       num_configs < 1 || config == nullptr) &&
+      (!eglChooseConfig(self->display, minimal_config_attribs, &config, 1, &num_configs) ||
+       num_configs < 1 || config == nullptr)) {
+    if (!epoxy_has_egl_extension(self->display, "EGL_KHR_no_config_context")) {
+      PyErr_SetString(PyExc_RuntimeError, "eglChooseConfig failed");
+      return -1;
+    }
+    config = EGL_NO_CONFIG_KHR;
   }
 
   const EGLint compat_attribs[] = {
